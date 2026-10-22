@@ -133,6 +133,22 @@ export default function ActivitiesPage() {
               <span className="flex items-center gap-2 rounded-full bg-emerald-100 px-4 py-2 text-sm font-bold text-emerald-700">
                 <span aria-hidden>▶</span> Play
               </span>
+              {activity.bestStars > 0 && (
+                <span
+                  className="flex items-center gap-0.5 text-lg"
+                  aria-label={`${activity.bestStars} of 3 stars`}
+                >
+                  {[1, 2, 3].map((star) => (
+                    <span
+                      key={star}
+                      aria-hidden
+                      className={star <= activity.bestStars ? "" : "opacity-25 grayscale"}
+                    >
+                      ⭐
+                    </span>
+                  ))}
+                </span>
+              )}
             </button>
           ))}
         </section>

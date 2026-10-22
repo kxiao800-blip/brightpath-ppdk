@@ -12,6 +12,8 @@ import { clearStoredSession, getStoredSession } from "@/lib/session/student-sess
 
 registerBuiltInEngines();
 
+const CONFETTI_COLORS = ["#fbbf24", "#34d399", "#60a5fa", "#f472b6", "#a78bfa", "#f97316"];
+
 /**
  * Activity player (T4.3): a generic shell driven entirely by the engine
  * contract. It never names an engine — the engine supplies the view model,
@@ -335,6 +337,20 @@ export default function ActivityPlayerPage() {
 
       {result && (
         <div className="fixed inset-0 z-20 flex items-center justify-center bg-slate-900/45 p-6 backdrop-blur-sm">
+          {/* Celebration (F5): every completion, including replays, gets confetti. */}
+          <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden>
+            {Array.from({ length: 18 }).map((_, index) => (
+              <span
+                key={index}
+                className="animate-confetti absolute top-0 block h-3 w-3 rounded-sm"
+                style={{
+                  left: `${(index * 53) % 100}%`,
+                  backgroundColor: CONFETTI_COLORS[index % CONFETTI_COLORS.length],
+                  animationDelay: `${(index % 7) * 70}ms`,
+                }}
+              />
+            ))}
+          </div>
           <div
             role="dialog"
             aria-modal="true"

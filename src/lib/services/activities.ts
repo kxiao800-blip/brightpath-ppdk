@@ -22,6 +22,7 @@ export async function listStudentActivities(
   const assignments = await prisma.assignment.findMany({
     where: { studentId, activity: { deletedAt: null } },
     include: {
+      best: { select: { bestStars: true } },
       activity: {
         select: {
           id: true,
@@ -52,7 +53,78 @@ export async function listStudentActivities(
       revision: assignment.activity.revision,
       difficulty: assignment.difficulty as EngineDifficulty,
       coverImageUrl: assignment.activity.items[0]?.imageUrl ?? null,
+      bestStars: assignment.best?.bestStars ?? 0,
     })),
+  };
+}
+
+export interface StudentProgressItem {
+  assignmentId: string;
+  activityId: string;
+  titleEn: string;
+  titleMs: string | null;
+  engineType: string;
+  coverImageUrl: string | null;
+  bestStars: number;
+  completed: boolean;
+}
+
+export interface StudentProgress {
+  /** Authoritative total: sum of best stars per assignment (PRD §9.1). */
+  totalStars: number;
+  completedCount: number;
+  totalActivities: number;
+  items: StudentProgressItem[];
+}
+
+/**
+ * "My stars" (T5.4, PRD F6): star total plus one badge per assigned activity.
+ * No score percentages are exposed — children see progress, not numbers.
+ */
+export async function getStudentProgress(
+  studentId: string,
+): Promise<ServiceResult<StudentProgress>> {
+  const assignments = await prisma.assignment.findMany({
+    where: { studentId, activity: { deletedAt: null } },
+    include: {
+      best: { select: { bestStars: true } },
+      activity: {
+        select: {
+          id: true,
+          titleEn: true,
+          titleMs: true,
+          engineType: true,
+          items: {
+            where: { kind: "PROMPT" },
+            orderBy: { order: "asc" },
+            take: 1,
+            select: { imageUrl: true },
+          },
+        },
+      },
+    },
+    orderBy: { assignedAt: "desc" },
+  });
+
+  const items = assignments.map((assignment) => ({
+    assignmentId: assignment.id,
+    activityId: assignment.activity.id,
+    titleEn: assignment.activity.titleEn,
+    titleMs: assignment.activity.titleMs,
+    engineType: assignment.activity.engineType,
+    coverImageUrl: assignment.activity.items[0]?.imageUrl ?? null,
+    bestStars: assignment.best?.bestStars ?? 0,
+    completed: (assignment.best?.bestStars ?? 0) > 0,
+  }));
+
+  return {
+    ok: true,
+    data: {
+      totalStars: items.reduce((sum, item) => sum + item.bestStars, 0),
+      completedCount: items.filter((item) => item.completed).length,
+      totalActivities: items.length,
+      items,
+    },
   };
 }
 

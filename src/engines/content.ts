@@ -48,6 +48,8 @@ export interface StudentActivitySummary {
   revision: number;
   difficulty: EngineDifficulty;
   coverImageUrl: string | null;
+  /** Best stars ever earned on this assignment (0 = not played yet). */
+  bestStars: number;
 }
 
 const OPTION_CAP: Record<EngineDifficulty, number> = {
