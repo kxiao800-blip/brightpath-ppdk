@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import type { ServiceResult } from "@/lib/services/binding";
 
 /** Parse a JSON object body, or null when malformed / not an object. */
-export async function readJson<T extends Record<string, unknown>>(
+export async function readJson<T = Record<string, unknown>>(
   req: Request,
 ): Promise<T | null> {
   try {

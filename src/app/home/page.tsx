@@ -44,16 +44,16 @@ export default function HomePage() {
         </span>
       </div>
 
-      {/* F3 placeholder cards — M5 replaces with the real activity queue. */}
+      {/* F3 cards — the stars card is completed in M5. */}
       <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
         <button
           type="button"
-          disabled
-          className="flex min-h-36 min-w-56 flex-col items-center justify-center gap-3 rounded-3xl bg-white text-6xl opacity-60 shadow"
+          onClick={() => router.push("/home/activities")}
+          aria-label="Open my activities"
+          className="flex min-h-36 min-w-56 flex-col items-center justify-center gap-3 rounded-3xl bg-white text-6xl shadow-lg shadow-sky-900/10 transition active:scale-95"
         >
           <span aria-hidden>🎮</span>
           <span className="text-xl font-bold text-slate-700">My activities</span>
-          <span className="text-xs text-slate-500">(coming in M5)</span>
         </button>
         <button
           type="button"

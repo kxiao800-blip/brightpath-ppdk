@@ -1,0 +1,399 @@
+"use client";
+
+import NextImage from "next/image";
+import { useParams, useRouter } from "next/navigation";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { registerBuiltInEngines } from "@/engines";
+import { toEngineContent, type StudentActivityContent } from "@/engines/content";
+import { startEngine, type EngineRunner } from "@/engines/dispatcher";
+import type { EngineContent, EngineFeedback, EngineResult } from "@/engines/types";
+import { playCheer, playCorrect, playWrong, unlockAudio } from "@/lib/feedback-audio";
+import { clearStoredSession, getStoredSession } from "@/lib/session/student-session";
+
+registerBuiltInEngines();
+
+/**
+ * Activity player (T4.3): a generic shell driven entirely by the engine
+ * contract. It never names an engine — the engine supplies the view model,
+ * evaluates taps and scores the run, so new engines reuse this page as-is.
+ */
+export default function ActivityPlayerPage() {
+  const router = useRouter();
+  const params = useParams<{ assignmentId: string }>();
+  const assignmentId = params.assignmentId;
+
+  const [content, setContent] = useState<EngineContent | null>(null);
+  const [runner, setRunner] = useState<EngineRunner | null>(null);
+  const [status, setStatus] = useState<"loading" | "error" | "ready">("loading");
+  const [message, setMessage] = useState("");
+  const [feedback, setFeedback] = useState<EngineFeedback | null>(null);
+  const [chosenId, setChosenId] = useState<string | null>(null);
+  const [result, setResult] = useState<EngineResult | null>(null);
+  const [saveState, setSaveState] = useState<"idle" | "saving" | "saved" | "failed">("idle");
+
+  const timer = useRef<number | null>(null);
+  const startedAt = useRef<number>(Date.now());
+  const resultId = useRef<string | null>(null);
+  const firstOptionRef = useRef<HTMLButtonElement | null>(null);
+  const replayRef = useRef<HTMLButtonElement | null>(null);
+
+  useEffect(() => {
+    const session = getStoredSession();
+    if (!session) {
+      router.replace("/");
+      return;
+    }
+
+    let cancelled = false;
+    fetch(`/api/student/activities/${assignmentId}`, {
+      headers: { authorization: `Bearer ${session.token}` },
+    })
+      .then(async (res) => {
+        if (res.status === 401 || res.status === 403) {
+          clearStoredSession();
+          router.replace("/");
+          return;
+        }
+        if (!res.ok) {
+          if (!cancelled) {
+            setStatus("error");
+            setMessage("We could not load this activity. Please ask your teacher.");
+          }
+          return;
+        }
+        const payload = (await res.json()) as StudentActivityContent;
+        if (cancelled) return;
+        const engineContent = toEngineContent(payload);
+        if (engineContent.questions.length === 0) {
+          setStatus("error");
+          setMessage("This activity has no questions yet.");
+          return;
+        }
+        // Warm the picture cache so every tap responds instantly (PRD F4).
+        for (const question of engineContent.questions) {
+          if (question.prompt.imageUrl) new window.Image().src = question.prompt.imageUrl;
+          for (const option of question.options) {
+            if (option.imageUrl) new window.Image().src = option.imageUrl;
+          }
+        }
+        setContent(engineContent);
+        setRunner(startEngine(engineContent));
+        setStatus("ready");
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setStatus("error");
+          setMessage("Can't reach the school server right now. Please try again.");
+        }
+      });
+
+    return () => {
+      cancelled = true;
+      if (timer.current !== null) window.clearTimeout(timer.current);
+    };
+  }, [assignmentId, router]);
+
+  const submitResult = useCallback(
+    async (summary: EngineResult) => {
+      if (!content) return;
+      const session = getStoredSession();
+      if (!session) {
+        setSaveState("failed");
+        return;
+      }
+      // One UUID per completion: retries reuse it, so the server dedupes and
+      // the append-only log never grows a second row for the same run.
+      if (!resultId.current) resultId.current = crypto.randomUUID();
+      setSaveState("saving");
+      try {
+        const res = await fetch("/api/student/results", {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            authorization: `Bearer ${session.token}`,
+          },
+          body: JSON.stringify({
+            resultId: resultId.current,
+            assignmentId,
+            activityRevision: content.revision,
+            correctCount: summary.correctCount,
+            totalItems: summary.totalItems,
+            durationMs: Math.max(0, Date.now() - startedAt.current),
+            completedAt: new Date().toISOString(),
+          }),
+        });
+        setSaveState(res.ok ? "saved" : "failed");
+      } catch {
+        setSaveState("failed");
+      }
+    },
+    [assignmentId, content],
+  );
+
+  const choose = useCallback(
+    (optionId: string) => {
+      if (!runner || result) return;
+      unlockAudio();
+      const turn = runner.answer({ optionId });
+      setRunner(turn.runner);
+      setChosenId(optionId);
+
+      if (turn.finished) {
+        setFeedback(null);
+        const summary = turn.runner.summarize();
+        setResult(summary);
+        resultId.current = null;
+        void submitResult(summary);
+        if (turn.feedback.outcome === "correct") playCorrect();
+        playCheer();
+        return;
+      }
+
+      setFeedback(turn.feedback);
+      if (turn.feedback.outcome === "correct") playCorrect();
+      else playWrong();
+
+      if (timer.current !== null) window.clearTimeout(timer.current);
+      timer.current = window.setTimeout(
+        () => {
+          setFeedback(null);
+          setChosenId(null);
+        },
+        turn.feedback.outcome === "correct" ? 550 : 900,
+      );
+    },
+    [result, runner, submitResult],
+  );
+
+  const replay = useCallback(() => {
+    if (!content) return;
+    setResult(null);
+    setFeedback(null);
+    setChosenId(null);
+    setSaveState("idle");
+    resultId.current = null;
+    startedAt.current = Date.now();
+    setRunner(startEngine(content));
+  }, [content]);
+
+  // Keep the session opaque, but expose the current question for a11y effects.
+  const viewModel = runner ? runner.view() : null;
+
+  // Switch-access / keyboard users: land on the first option of each question.
+  useEffect(() => {
+    if (status !== "ready" || result || !viewModel) return;
+    firstOptionRef.current?.focus();
+  }, [status, result, viewModel]);
+
+  useEffect(() => {
+    if (result) replayRef.current?.focus();
+  }, [result]);
+
+  if (status === "loading") {
+    return (
+      <main className="flex min-h-screen items-center justify-center bg-sky-100">
+        <p className="text-2xl font-bold text-slate-700">Getting ready…</p>
+      </main>
+    );
+  }
+
+  if (status === "error" || !runner) {
+    return (
+      <main className="flex min-h-screen flex-col items-center justify-center gap-8 bg-sky-100 p-8 text-center">
+        <span className="text-6xl" aria-hidden>
+          🧭
+        </span>
+        <p className="max-w-md text-xl font-semibold text-slate-700">{message}</p>
+        <button
+          type="button"
+          onClick={() => router.push("/home/activities")}
+          className="min-h-20 rounded-3xl bg-sky-600 px-10 text-xl font-bold text-white shadow-lg active:scale-95"
+        >
+          Back to my activities
+        </button>
+      </main>
+    );
+  }
+
+  const view = viewModel ?? runner.view();
+  const total = view.progress.total;
+
+  return (
+    <main className="relative flex min-h-screen flex-col gap-4 bg-gradient-to-b from-sky-100 via-white to-violet-100 p-4 md:gap-6 md:p-8">
+      <p className="sr-only" role="status" aria-live="polite">
+        {result
+          ? "Activity complete"
+          : feedback
+            ? feedback.outcome === "correct"
+              ? "Correct"
+              : "Not quite. Try again."
+            : `Question ${view.progress.index} of ${total}`}
+      </p>
+
+      <header className="flex items-center justify-between">
+        <button
+          type="button"
+          onClick={() => router.push("/home/activities")}
+          aria-label="Back to my activities"
+          className="flex min-h-16 min-w-16 items-center justify-center rounded-full bg-white/90 text-3xl text-slate-700 shadow active:scale-95"
+        >
+          <span aria-hidden>←</span>
+        </button>
+
+        <div className="flex items-center gap-2" aria-label={`Question ${view.progress.index} of ${total}`}>
+          {Array.from({ length: total }).map((_, index) => (
+            <span
+              key={index}
+              className={`h-4 w-4 rounded-full ${
+                index < view.progress.index ? "bg-amber-400" : "bg-slate-300/70"
+              }`}
+            />
+          ))}
+        </div>
+
+        <span className="min-w-16" />
+      </header>
+
+      {/* Target card: the child only needs to look at this picture. */}
+      <section
+        className={`flex items-center justify-center rounded-[2rem] bg-white p-6 shadow-xl shadow-sky-900/10 transition ${
+          view.hintLevel === 1 ? "ring-8 ring-amber-300 ring-offset-4" : ""
+        }`}
+      >
+        {view.promptImageUrl ? (
+          <NextImage
+            src={view.promptImageUrl}
+            alt={view.promptEn ?? "Find the matching picture"}
+            width={240}
+            height={240}
+            unoptimized
+            className="h-44 w-44 object-contain md:h-56 md:w-56"
+            priority
+          />
+        ) : (
+          <span className="text-8xl" aria-hidden>
+            🖼️
+          </span>
+        )}
+      </section>
+
+      <section
+        className={`grid flex-1 content-center gap-4 md:gap-6 ${
+          view.columns === 2 ? "grid-cols-2" : "grid-cols-2 md:grid-cols-3"
+        }`}
+      >
+        {view.options.map((option, index) => {
+          const isChosen = chosenId === option.id;
+          const chosenCorrect = isChosen && feedback?.outcome === "correct";
+          const chosenWrong = isChosen && feedback?.outcome === "incorrect";
+          const hinted = view.hintedOptionId === option.id;
+
+          return (
+            <button
+              key={option.id}
+              ref={index === 0 ? firstOptionRef : undefined}
+              type="button"
+              onClick={() => choose(option.id)}
+              aria-label={option.ariaLabel}
+              className={`flex min-h-40 flex-col items-center justify-center gap-2 rounded-[1.75rem] bg-white p-4 shadow-lg shadow-sky-900/10 transition active:scale-95 ${
+                chosenCorrect ? "scale-105 bg-emerald-50 ring-8 ring-emerald-400" : ""
+              } ${chosenWrong ? "animate-wiggle bg-rose-50 ring-8 ring-rose-300" : ""} ${
+                !chosenCorrect && !chosenWrong && hinted
+                  ? `${view.hintLevel >= 3 ? "ring-8 ring-amber-400" : "animate-glow"} bg-amber-50`
+                  : ""
+              }`}
+            >
+              {option.imageUrl ? (
+                <NextImage
+                  src={option.imageUrl}
+                  alt=""
+                  width={128}
+                  height={128}
+                  unoptimized
+                  className="h-24 w-24 object-contain md:h-28 md:w-28"
+                />
+              ) : (
+                <span className="text-5xl" aria-hidden>
+                  {option.label ?? "❓"}
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </section>
+
+      {view.hintLevel > 0 && !result && (
+        <p className="pb-2 text-center text-lg font-semibold text-amber-600" aria-live="polite">
+          <span aria-hidden>💡</span>{" "}
+          {view.hintLevel === 1
+            ? "Look at the big picture"
+            : view.hintLevel === 2
+              ? "One of these matches — look!"
+              : "Let's try this one together"}
+        </p>
+      )}
+
+      {result && (
+        <div className="fixed inset-0 z-20 flex items-center justify-center bg-slate-900/45 p-6 backdrop-blur-sm">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="activity-complete-title"
+            className="animate-pop w-full max-w-md rounded-[2rem] bg-white p-8 text-center shadow-2xl"
+          >
+            <p id="activity-complete-title" className="text-3xl font-extrabold text-slate-800">
+              Well done!
+            </p>
+            <div className="mt-5 flex items-center justify-center gap-3 text-6xl" aria-label={`${result.stars} stars`}>
+              {[1, 2, 3].map((star) => (
+                <span
+                  key={star}
+                  className={`animate-pop ${star <= result.stars ? "" : "opacity-25 grayscale"}`}
+                  style={{ animationDelay: `${star * 150}ms` }}
+                  aria-hidden
+                >
+                  ⭐
+                </span>
+              ))}
+            </div>
+            <p className="mt-4 text-lg font-semibold text-slate-600">
+              {result.correctCount} of {result.totalItems} on your own
+            </p>
+            <p className="mt-2 min-h-6 text-sm font-semibold" aria-live="polite">
+              {saveState === "saving" && <span className="text-slate-400">Saving your stars…</span>}
+              {saveState === "saved" && <span className="text-emerald-600">Stars saved</span>}
+              {saveState === "failed" && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    void submitResult(result);
+                  }}
+                  className="text-rose-600 underline underline-offset-2"
+                >
+                  Could not save — try again
+                </button>
+              )}
+            </p>
+            <div className="mt-5 flex flex-col gap-3">
+              <button
+                ref={replayRef}
+                type="button"
+                onClick={replay}
+                className="min-h-20 rounded-3xl bg-amber-400 px-8 text-xl font-bold text-slate-900 shadow active:scale-95"
+              >
+                Play again
+              </button>
+              <button
+                type="button"
+                onClick={() => router.push("/home")}
+                className="min-h-20 rounded-3xl bg-sky-600 px-8 text-xl font-bold text-white shadow active:scale-95"
+              >
+                All done
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </main>
+  );
+}

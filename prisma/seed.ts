@@ -32,6 +32,146 @@ async function ensureClass(data: { name: string; classCode: string }) {
   return prisma.class.create({ data });
 }
 
+// Preset content packs (T1.5/T4.3). All pictures are self-drawn SVGs in
+// public/gallery, so there is no licence risk (PRD F4, ATTRIBUTION later).
+type SeedOption = { imageUrl: string; promptEn: string; promptMs: string; isCorrect?: boolean };
+type SeedGroup = { promptEn: string; promptMs: string; imageUrl: string; options: SeedOption[] };
+type SeedPack = { titleEn: string; titleMs: string; groups: SeedGroup[] };
+
+const PAIRING_PACKS: SeedPack[] = [
+  {
+    titleEn: "Find the Same Picture",
+    titleMs: "Cari Gambar yang Sama",
+    groups: [
+      {
+        promptEn: "cat",
+        promptMs: "kucing",
+        imageUrl: "/gallery/cat.svg",
+        options: [
+          { imageUrl: "/gallery/dog.svg", promptEn: "dog", promptMs: "anjing" },
+          { imageUrl: "/gallery/cat.svg", promptEn: "cat", promptMs: "kucing", isCorrect: true },
+          { imageUrl: "/gallery/fish.svg", promptEn: "fish", promptMs: "ikan" },
+        ],
+      },
+      {
+        promptEn: "apple",
+        promptMs: "epal",
+        imageUrl: "/gallery/apple.svg",
+        options: [
+          { imageUrl: "/gallery/apple.svg", promptEn: "apple", promptMs: "epal", isCorrect: true },
+          { imageUrl: "/gallery/ball.svg", promptEn: "ball", promptMs: "bola" },
+          { imageUrl: "/gallery/star.svg", promptEn: "star", promptMs: "bintang" },
+        ],
+      },
+      {
+        promptEn: "ball",
+        promptMs: "bola",
+        imageUrl: "/gallery/ball.svg",
+        options: [
+          { imageUrl: "/gallery/sun.svg", promptEn: "sun", promptMs: "matahari" },
+          { imageUrl: "/gallery/ball.svg", promptEn: "ball", promptMs: "bola", isCorrect: true },
+          { imageUrl: "/gallery/car.svg", promptEn: "car", promptMs: "kereta" },
+        ],
+      },
+      {
+        promptEn: "fish",
+        promptMs: "ikan",
+        imageUrl: "/gallery/fish.svg",
+        options: [
+          { imageUrl: "/gallery/fish.svg", promptEn: "fish", promptMs: "ikan", isCorrect: true },
+          { imageUrl: "/gallery/flower.svg", promptEn: "flower", promptMs: "bunga" },
+          { imageUrl: "/gallery/cat.svg", promptEn: "cat", promptMs: "kucing" },
+        ],
+      },
+    ],
+  },
+  {
+    titleEn: "Shapes Everywhere",
+    titleMs: "Bentuk di Mana-mana",
+    groups: [
+      {
+        promptEn: "circle",
+        promptMs: "bulatan",
+        imageUrl: "/gallery/circle.svg",
+        options: [
+          { imageUrl: "/gallery/square.svg", promptEn: "square", promptMs: "segi empat" },
+          { imageUrl: "/gallery/triangle.svg", promptEn: "triangle", promptMs: "segi tiga" },
+          { imageUrl: "/gallery/circle.svg", promptEn: "circle", promptMs: "bulatan", isCorrect: true },
+        ],
+      },
+      {
+        promptEn: "square",
+        promptMs: "segi empat",
+        imageUrl: "/gallery/square.svg",
+        options: [
+          { imageUrl: "/gallery/square.svg", promptEn: "square", promptMs: "segi empat", isCorrect: true },
+          { imageUrl: "/gallery/circle.svg", promptEn: "circle", promptMs: "bulatan" },
+          { imageUrl: "/gallery/triangle.svg", promptEn: "triangle", promptMs: "segi tiga" },
+        ],
+      },
+      {
+        promptEn: "triangle",
+        promptMs: "segi tiga",
+        imageUrl: "/gallery/triangle.svg",
+        options: [
+          { imageUrl: "/gallery/circle.svg", promptEn: "circle", promptMs: "bulatan" },
+          { imageUrl: "/gallery/triangle.svg", promptEn: "triangle", promptMs: "segi tiga", isCorrect: true },
+          { imageUrl: "/gallery/square.svg", promptEn: "square", promptMs: "segi empat" },
+        ],
+      },
+    ],
+  },
+];
+
+async function ensureActivity(pack: SeedPack) {
+  const existing = await prisma.activity.findFirst({
+    where: { titleEn: pack.titleEn, source: "PRESET" },
+  });
+  if (existing) return existing;
+
+  const activity = await prisma.activity.create({
+    data: {
+      titleEn: pack.titleEn,
+      titleMs: pack.titleMs,
+      engineType: "PAIRING",
+      source: "PRESET",
+      revision: 1,
+    },
+  });
+
+  let order = 0;
+  for (const [groupIndex, group] of pack.groups.entries()) {
+    const groupId = String(groupIndex + 1);
+    await prisma.activityItem.create({
+      data: {
+        activityId: activity.id,
+        kind: "PROMPT",
+        groupId,
+        order: order++,
+        promptEn: group.promptEn,
+        promptMs: group.promptMs,
+        imageUrl: group.imageUrl,
+      },
+    });
+    for (const option of group.options) {
+      await prisma.activityItem.create({
+        data: {
+          activityId: activity.id,
+          kind: "OPTION",
+          groupId,
+          order: order++,
+          promptEn: option.promptEn,
+          promptMs: option.promptMs,
+          imageUrl: option.imageUrl,
+          answerValue: option.promptEn,
+          isCorrect: option.isCorrect ?? false,
+        },
+      });
+    }
+  }
+  return activity;
+}
+
 async function main() {
   // Accounts (fictional)
   const admin = await ensureUser({
@@ -80,15 +220,38 @@ async function main() {
     }
   }
 
+  // Preset pairing content + assignments so the student flow is demoable
+  // before teacher-side assignment (T8.1) exists.
+  const activities = [];
+  for (const pack of PAIRING_PACKS) {
+    activities.push(await ensureActivity(pack));
+  }
+
+  const students = await prisma.student.findMany({ where: { deletedAt: null } });
+  for (const activity of activities) {
+    for (const student of students) {
+      const existing = await prisma.assignment.findFirst({
+        where: { activityId: activity.id, studentId: student.id },
+      });
+      if (existing) continue;
+      await prisma.assignment.create({
+        data: { activityId: activity.id, studentId: student.id, difficulty: "NORMAL" },
+      });
+    }
+  }
+
   // Summary (smoke check)
   const users = await prisma.user.count();
   const classes = await prisma.class.count();
-  const students = await prisma.student.count();
+  const studentCount = await prisma.student.count();
+  const assignmentCount = await prisma.assignment.count();
 
   console.log("Seed complete (all data fictional):");
   console.log(`  users: ${users} (admin=${admin.email}, teachers=${teacher1.email}, ${teacher2.email})`);
   console.log(`  classes: ${classes} (${sunflower.classCode}, ${rainbow.classCode})`);
-  console.log(`  students: ${students}`);
+  console.log(`  students: ${studentCount}`);
+  console.log(`  activities: ${activities.length} (pairing packs, revision 1)`);
+  console.log(`  assignments: ${assignmentCount}`);
   console.log(`  dev test password for all accounts: ${TEST_PASSWORD}`);
 }
 
