@@ -183,13 +183,36 @@ describe("POST /api/student/results", () => {
     expect(bests).toBe(1);
   });
 
+  it("labels offline backfill and still enforces the best-star rule", async () => {
+    const body = payload({ syncedFrom: "OFFLINE_SYNC" });
+    const res = await submit(body, studentToken);
+    expect(res.status).toBe(200);
+    const saved = (await res.json()) as { bestStars: number; totalStars: number };
+    expect(saved.bestStars).toBe(3);
+    expect(saved.totalStars).toBe(3);
+
+    const row = await prisma.activityResult.findUnique({
+      where: { id: body.resultId as string },
+    });
+    expect(row?.syncedFrom).toBe("OFFLINE_SYNC");
+    expect(row?.activityRevision).toBe(1);
+  });
+
+  it("rejects an unknown sync source with 400", async () => {
+    const before = await prisma.activityResult.count({ where: { assignmentId } });
+    const res = await submit(payload({ syncedFrom: "CLOUD" }), studentToken);
+    expect(res.status).toBe(400);
+    expect(await prisma.activityResult.count({ where: { assignmentId } })).toBe(before);
+  });
+
   it("rejects uploads once the device is unbound (F9)", async () => {
+    const before = await prisma.activityResult.count({ where: { assignmentId } });
     await prisma.deviceBinding.update({
       where: { id: bindingId },
       data: { status: "UNBOUND", unboundAt: new Date() },
     });
     const res = await submit(payload(), studentToken);
     expect(res.status).toBe(401);
-    expect(await prisma.activityResult.count({ where: { assignmentId } })).toBe(3);
+    expect(await prisma.activityResult.count({ where: { assignmentId } })).toBe(before);
   });
 });

@@ -8,6 +8,9 @@ import { toEngineContent, type StudentActivityContent } from "@/engines/content"
 import { startEngine, type EngineRunner } from "@/engines/dispatcher";
 import type { EngineContent, EngineFeedback, EngineResult, EngineView } from "@/engines/types";
 import { playCheer, playCorrect, playWrong, unlockAudio } from "@/lib/feedback-audio";
+import { cacheActivityContent, getCachedActivityContent } from "@/lib/offline/cache";
+import { queueResult, raiseLocalBest } from "@/lib/offline/queue";
+import { syncPendingResults } from "@/lib/offline/sync";
 import {
   buildSpeechPlan,
   getSpeechAvailability,
@@ -40,7 +43,9 @@ export default function ActivityPlayerPage() {
   const [feedback, setFeedback] = useState<EngineFeedback | null>(null);
   const [chosenId, setChosenId] = useState<string | null>(null);
   const [result, setResult] = useState<EngineResult | null>(null);
-  const [saveState, setSaveState] = useState<"idle" | "saving" | "saved" | "failed">("idle");
+  const [saveState, setSaveState] = useState<"idle" | "saving" | "saved" | "queued" | "failed">(
+    "idle",
+  );
   const [speechNotice, setSpeechNotice] = useState<string | null>(null);
 
   const timer = useRef<number | null>(null);
@@ -59,47 +64,63 @@ export default function ActivityPlayerPage() {
     }
 
     let cancelled = false;
-    fetch(`/api/student/activities/${assignmentId}`, {
-      headers: { authorization: `Bearer ${session.token}` },
-    })
-      .then(async (res) => {
-        if (res.status === 401 || res.status === 403) {
-          clearStoredSession();
-          router.replace("/");
-          return;
-        }
-        if (!res.ok) {
-          if (!cancelled) {
+    void (async () => {
+      let payload: StudentActivityContent | null = null;
+
+      if (session.token) {
+        try {
+          const res = await fetch(`/api/student/activities/${assignmentId}`, {
+            headers: { authorization: `Bearer ${session.token}` },
+          });
+          if (res.status === 401 || res.status === 403) {
+            clearStoredSession();
+            router.replace("/");
+            return;
+          }
+          if (res.ok) {
+            payload = (await res.json()) as StudentActivityContent;
+            // Cache with the revision the child actually answered (T7.5).
+            await cacheActivityContent(payload);
+          } else if (!cancelled) {
             setStatus("error");
             setMessage("We could not load this activity. Please ask your teacher.");
+            return;
           }
-          return;
+        } catch {
+          // Offline: play the downloaded copy below (T7.1/T7.5).
         }
-        const payload = (await res.json()) as StudentActivityContent;
-        if (cancelled) return;
-        const engineContent = toEngineContent(payload);
-        if (engineContent.questions.length === 0) {
-          setStatus("error");
-          setMessage("This activity has no questions yet.");
-          return;
+      }
+
+      if (!payload) payload = await getCachedActivityContent(assignmentId);
+      if (cancelled) return;
+
+      if (!payload) {
+        setStatus("error");
+        setMessage(
+          session.token
+            ? "This activity is not saved on this tablet yet."
+            : "This activity is not saved on this tablet yet. Please connect once to download it.",
+        );
+        return;
+      }
+
+      const engineContent = toEngineContent(payload);
+      if (engineContent.questions.length === 0) {
+        setStatus("error");
+        setMessage("This activity has no questions yet.");
+        return;
+      }
+      // Warm the picture cache so every tap responds instantly (PRD F4).
+      for (const question of engineContent.questions) {
+        if (question.prompt.imageUrl) new window.Image().src = question.prompt.imageUrl;
+        for (const option of question.options) {
+          if (option.imageUrl) new window.Image().src = option.imageUrl;
         }
-        // Warm the picture cache so every tap responds instantly (PRD F4).
-        for (const question of engineContent.questions) {
-          if (question.prompt.imageUrl) new window.Image().src = question.prompt.imageUrl;
-          for (const option of question.options) {
-            if (option.imageUrl) new window.Image().src = option.imageUrl;
-          }
-        }
-        setContent(engineContent);
-        setRunner(startEngine(engineContent));
-        setStatus("ready");
-      })
-      .catch(() => {
-        if (!cancelled) {
-          setStatus("error");
-          setMessage("Can't reach the school server right now. Please try again.");
-        }
-      });
+      }
+      setContent(engineContent);
+      setRunner(startEngine(engineContent));
+      setStatus("ready");
+    })();
 
     return () => {
       cancelled = true;
@@ -118,30 +139,45 @@ export default function ActivityPlayerPage() {
       // One UUID per completion: retries reuse it, so the server dedupes and
       // the append-only log never grows a second row for the same run.
       if (!resultId.current) resultId.current = crypto.randomUUID();
+      const queued = {
+        id: resultId.current,
+        assignmentId,
+        activityRevision: content.revision,
+        correctCount: summary.correctCount,
+        totalItems: summary.totalItems,
+        durationMs: Math.max(0, Date.now() - startedAt.current),
+        completedAt: new Date().toISOString(),
+      };
+
       setSaveState("saving");
+      // Durable first: the run is stored locally even if the network dies
+      // mid-upload, and a closed app keeps it for the next sync (T7.2/T7.3).
       try {
-        const res = await fetch("/api/student/results", {
-          method: "POST",
-          headers: {
-            "content-type": "application/json",
-            authorization: `Bearer ${session.token}`,
-          },
-          body: JSON.stringify({
-            resultId: resultId.current,
-            assignmentId,
-            activityRevision: content.revision,
-            correctCount: summary.correctCount,
-            totalItems: summary.totalItems,
-            durationMs: Math.max(0, Date.now() - startedAt.current),
-            completedAt: new Date().toISOString(),
-          }),
-        });
-        setSaveState(res.ok ? "saved" : "failed");
+        await queueResult(queued);
+        await raiseLocalBest(assignmentId, summary.stars);
       } catch {
-        setSaveState("failed");
+        // IndexedDB blocked: fall back to the direct upload below.
+      }
+
+      if (!session.token) {
+        setSaveState("queued");
+        return;
+      }
+
+      try {
+        const outcome = await syncPendingResults();
+        if (outcome.status === "unbound") {
+          clearStoredSession();
+          router.replace("/");
+          return;
+        }
+        if (outcome.synced > 0 || outcome.remaining === 0) setSaveState("saved");
+        else setSaveState("queued");
+      } catch {
+        setSaveState("queued");
       }
     },
-    [assignmentId, content],
+    [assignmentId, content, router],
   );
 
   /**
@@ -493,6 +529,11 @@ export default function ActivityPlayerPage() {
             <p className="mt-2 min-h-6 text-sm font-semibold" aria-live="polite">
               {saveState === "saving" && <span className="text-slate-400">Saving your stars…</span>}
               {saveState === "saved" && <span className="text-emerald-600">Stars saved</span>}
+              {saveState === "queued" && (
+                <span className="text-amber-600">
+                  Saved on this tablet — stars add up when you are online
+                </span>
+              )}
               {saveState === "failed" && (
                 <button
                   type="button"

@@ -3,7 +3,13 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { avatarEmoji } from "@/lib/avatar";
-import { resolveAndStoreSession, type StudentSession } from "@/lib/session/student-session";
+import { getCachedIdentity } from "@/lib/offline/cache";
+import {
+  offlineSessionFromIdentity,
+  resolveAndStoreSession,
+  storeSession,
+  type StudentSession,
+} from "@/lib/session/student-session";
 
 /**
  * Login page = app root (PRD F2: the ONLY daily entry). Every app start
@@ -19,22 +25,35 @@ export default function LoginPage() {
 
   useEffect(() => {
     let cancelled = false;
-    resolveAndStoreSession().then((outcome) => {
-      if (cancelled) return;
-      if (outcome.status === "ok") {
-        setSession(outcome.session);
-        setPhase("ready");
-      } else if (outcome.status === "unbound") {
-        setPhase("unbound");
-      } else {
-        if (outcome.session) {
+    resolveAndStoreSession()
+      .then(async (outcome) => {
+        if (cancelled) return;
+        if (outcome.status === "ok") {
+          setSession(outcome.session);
+          setPhase("ready");
+        } else if (outcome.status === "unbound") {
+          setPhase("unbound");
+        } else if (outcome.session) {
           setSession(outcome.session);
           setPhase("ready");
         } else {
-          setPhase("offline");
+          // Cold start offline (T7.1): sessionStorage is empty, so fall back
+          // to the last identity cached in IndexedDB.
+          const identity = await getCachedIdentity();
+          if (cancelled) return;
+          if (identity) {
+            const offlineSession = offlineSessionFromIdentity(identity);
+            storeSession(offlineSession);
+            setSession(offlineSession);
+            setPhase("ready");
+          } else {
+            setPhase("offline");
+          }
         }
-      }
-    });
+      })
+      .catch(() => {
+        if (!cancelled) setPhase("offline");
+      });
     return () => {
       cancelled = true;
     };
@@ -54,6 +73,12 @@ export default function LoginPage() {
       {phase === "ready" && session && (
         <div className="flex flex-col items-center gap-10">
           <h1 className="text-2xl font-bold text-slate-800">Hello! Who is learning today?</h1>
+          {session.offline && (
+            <p className="flex items-center gap-2 rounded-full bg-amber-100 px-5 py-2 text-base font-bold text-amber-800">
+              <span aria-hidden>📴</span>
+              Offline — your saved activities are ready
+            </p>
+          )}
           <button
             type="button"
             onClick={() => router.push("/home")}

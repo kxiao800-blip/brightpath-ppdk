@@ -1,0 +1,251 @@
+import "fake-indexeddb/auto";
+import { beforeEach, describe, expect, it } from "vitest";
+import type { StudentActivityContent, StudentActivitySummary } from "@/engines/content";
+import {
+  cacheActivities,
+  cacheActivityContent,
+  cacheIdentity,
+  cacheProgress,
+  clearOfflineData,
+  contentAssetUrls,
+  getCachedActivities,
+  getCachedActivityContent,
+  getCachedIdentity,
+  getCachedProgress,
+  mergeOfflineProgress,
+  type StudentProgressView,
+} from "@/lib/offline/cache";
+import { closeOfflineDb } from "@/lib/offline/db";
+import {
+  getLocalBests,
+  listPendingResults,
+  localBestIncludingPending,
+  markPendingFailure,
+  pendingStars,
+  queueResult,
+  raiseLocalBest,
+} from "@/lib/offline/queue";
+
+/**
+ * T7.2 acceptance: a completed run is stored locally with its UUID and the
+ * revision the child answered, duplicate enqueue is a no-op, failures back off,
+ * and course/snapshot data survives an app restart (IndexedDB reopen).
+ */
+
+beforeEach(async () => {
+  await clearOfflineData();
+});
+
+function queued(overrides: Partial<Parameters<typeof queueResult>[0]> = {}) {
+  return {
+    id: "3f1c2d4e-5a6b-4c7d-8e9f-0a1b2c3d4e5f",
+    assignmentId: "assignment-1",
+    activityRevision: 2,
+    correctCount: 3,
+    totalItems: 4,
+    durationMs: 30_000,
+    completedAt: "2026-10-22T10:00:00.000Z",
+    ...overrides,
+  };
+}
+
+function sampleContent(revision: number): StudentActivityContent {
+  return {
+    assignmentId: "assignment-1",
+    activityId: "activity-1",
+    titleEn: "Animals",
+    titleMs: null,
+    engineType: "PAIRING",
+    revision,
+    difficulty: "NORMAL",
+    items: [
+      {
+        id: "prompt-1",
+        kind: "PROMPT",
+        groupId: "g1",
+        order: 0,
+        promptEn: "Cat",
+        promptMs: null,
+        imageUrl: "/gallery/cat.svg",
+        audioUrl: null,
+        answerValue: null,
+        isCorrect: false,
+      },
+      {
+        id: "option-1",
+        kind: "OPTION",
+        groupId: "g1",
+        order: 1,
+        promptEn: null,
+        promptMs: null,
+        imageUrl: "/gallery/cat.svg",
+        audioUrl: null,
+        answerValue: "cat",
+        isCorrect: true,
+      },
+      {
+        id: "option-2",
+        kind: "OPTION",
+        groupId: "g1",
+        order: 2,
+        promptEn: null,
+        promptMs: null,
+        imageUrl: "/gallery/dog.svg",
+        audioUrl: null,
+        answerValue: "dog",
+        isCorrect: false,
+      },
+    ],
+  };
+}
+
+function sampleSummary(): StudentActivitySummary {
+  return {
+    assignmentId: "assignment-1",
+    activityId: "activity-1",
+    titleEn: "Animals",
+    titleMs: null,
+    engineType: "PAIRING",
+    revision: 2,
+    difficulty: "NORMAL",
+    coverImageUrl: "/gallery/cat.svg",
+    bestStars: 1,
+  };
+}
+
+function sampleProgress(): StudentProgressView {
+  return {
+    totalStars: 1,
+    completedCount: 1,
+    totalActivities: 1,
+    items: [
+      {
+        assignmentId: "assignment-1",
+        activityId: "activity-1",
+        titleEn: "Animals",
+        titleMs: null,
+        coverImageUrl: "/gallery/cat.svg",
+        bestStars: 1,
+        completed: true,
+      },
+    ],
+  };
+}
+
+describe("pending result queue (T7.2)", () => {
+  it("stores a run with UUID, revision and completion time", async () => {
+    await queueResult(queued());
+    const rows = await listPendingResults();
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      id: "3f1c2d4e-5a6b-4c7d-8e9f-0a1b2c3d4e5f",
+      assignmentId: "assignment-1",
+      activityRevision: 2,
+      completedAt: "2026-10-22T10:00:00.000Z",
+      attempts: 0,
+      nextAttemptAt: 0,
+    });
+  });
+
+  it("keeps the queue across an app restart (database reopen)", async () => {
+    await queueResult(queued());
+    closeOfflineDb();
+
+    const rows = await listPendingResults();
+    expect(rows).toHaveLength(1);
+  });
+
+  it("ignores a second enqueue of the same UUID (retry-safe)", async () => {
+    await queueResult(queued());
+    await queueResult(queued({ correctCount: 1 }));
+    const rows = await listPendingResults();
+    expect(rows).toHaveLength(1);
+    expect(rows[0].correctCount).toBe(3);
+  });
+
+  it("backs off on transient failure without losing the run", async () => {
+    await queueResult(queued());
+    const before = Date.now();
+    await markPendingFailure(queued().id, "network unreachable");
+
+    const [row] = await listPendingResults();
+    expect(row.attempts).toBe(1);
+    expect(row.lastError).toContain("network");
+    expect(row.nextAttemptAt).toBeGreaterThan(before);
+
+    await markPendingFailure(queued().id, "network unreachable");
+    const [second] = await listPendingResults();
+    expect(second.attempts).toBe(2);
+    expect(second.nextAttemptAt).toBeGreaterThan(row.nextAttemptAt);
+  });
+
+  it("computes stars with the server rule", async () => {
+    await queueResult(queued({ correctCount: 4, totalItems: 4 }));
+    const [row] = await listPendingResults();
+    expect(pendingStars(row)).toBe(3);
+  });
+});
+
+describe("local best stars (T5.3/T7.2)", () => {
+  it("only rises and includes unsynced runs", async () => {
+    await raiseLocalBest("assignment-1", 2);
+    await raiseLocalBest("assignment-1", 1);
+    expect(await getLocalBests()).toEqual({ "assignment-1": 2 });
+
+    await queueResult(queued({ correctCount: 4, totalItems: 4 }));
+    expect(await localBestIncludingPending()).toEqual({ "assignment-1": 3 });
+  });
+});
+
+describe("course and snapshot cache (T7.5)", () => {
+  it("stores content with the answered revision and replaces it on refresh", async () => {
+    await cacheActivityContent(sampleContent(2));
+    expect((await getCachedActivityContent("assignment-1"))?.revision).toBe(2);
+
+    await cacheActivityContent(sampleContent(3));
+    expect((await getCachedActivityContent("assignment-1"))?.revision).toBe(3);
+    expect(await getCachedActivityContent("unknown")).toBeNull();
+  });
+
+  it("round-trips the activity list, progress and student identity", async () => {
+    await cacheActivities([sampleSummary()]);
+    await cacheProgress(sampleProgress());
+    await cacheIdentity({ displayName: "Maya", avatar: "fox" });
+
+    expect(await getCachedActivities()).toEqual([sampleSummary()]);
+    expect((await getCachedProgress())?.totalStars).toBe(1);
+    expect(await getCachedIdentity()).toEqual({ displayName: "Maya", avatar: "fox" });
+  });
+
+  it("collects unique course picture URLs for the service worker", () => {
+    expect(contentAssetUrls(sampleContent(1)).sort()).toEqual([
+      "/gallery/cat.svg",
+      "/gallery/dog.svg",
+    ]);
+  });
+});
+
+describe("offline star total (T5.3)", () => {
+  it("uses the highest of server, local best and pending runs", () => {
+    const merged = mergeOfflineProgress(sampleProgress(), [], { "assignment-1": 3 });
+    expect(merged?.totalStars).toBe(3);
+    expect(merged?.items[0].bestStars).toBe(3);
+    expect(merged?.completedCount).toBe(1);
+  });
+
+  it("builds a view from the cached list when no progress snapshot exists", () => {
+    const merged = mergeOfflineProgress(null, [sampleSummary()], {});
+    expect(merged?.totalStars).toBe(1);
+    expect(merged?.items).toHaveLength(1);
+  });
+
+  it("exposes no score percentages (child-facing view only)", () => {
+    const merged = mergeOfflineProgress(null, [sampleSummary()], {});
+    expect(Object.keys(merged ?? {})).toEqual([
+      "totalStars",
+      "completedCount",
+      "totalActivities",
+      "items",
+    ]);
+  });
+});

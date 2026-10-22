@@ -5,6 +5,8 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { avatarEmoji } from "@/lib/avatar";
 import type { StudentActivitySummary } from "@/engines/content";
+import { getCachedActivities } from "@/lib/offline/cache";
+import { prefetchActivitiesForOffline } from "@/lib/offline/sync";
 import {
   clearStoredSession,
   getStoredSession,
@@ -20,6 +22,7 @@ export default function ActivitiesPage() {
   const [session, setSession] = useState<StudentSession | null>(null);
   const [activities, setActivities] = useState<StudentActivitySummary[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [offlineUsed, setOfflineUsed] = useState(false);
 
   useEffect(() => {
     const stored = getStoredSession();
@@ -30,25 +33,39 @@ export default function ActivitiesPage() {
     setSession(stored);
 
     let cancelled = false;
-    fetch("/api/student/activities", {
-      headers: { authorization: `Bearer ${stored.token}` },
-    })
-      .then(async (res) => {
-        if (res.status === 401 || res.status === 403) {
-          clearStoredSession();
-          router.replace("/");
-          return;
+    void (async () => {
+      if (stored.token) {
+        try {
+          const res = await fetch("/api/student/activities", {
+            headers: { authorization: `Bearer ${stored.token}` },
+          });
+          if (res.status === 401 || res.status === 403) {
+            clearStoredSession();
+            router.replace("/");
+            return;
+          }
+          if (res.ok) {
+            const data = (await res.json()) as StudentActivitySummary[];
+            if (cancelled) return;
+            setActivities(data);
+            // Download content + pictures so the next start works offline (T7.5).
+            void prefetchActivitiesForOffline(data, stored.token);
+            return;
+          }
+        } catch {
+          // Offline: use the saved copy below.
         }
-        if (!res.ok) {
-          if (!cancelled) setError("We could not load your activities. Please try again.");
-          return;
-        }
-        const data = (await res.json()) as StudentActivitySummary[];
-        if (!cancelled) setActivities(data);
-      })
-      .catch(() => {
-        if (!cancelled) setError("Can't reach the school server right now.");
-      });
+      }
+
+      const cached = await getCachedActivities();
+      if (cancelled) return;
+      if (cached.length > 0) {
+        setActivities(cached);
+        setOfflineUsed(true);
+      } else {
+        setError("Can't reach the school server right now. Please try again.");
+      }
+    })();
 
     return () => {
       cancelled = true;
@@ -81,6 +98,13 @@ export default function ActivitiesPage() {
           <span className="text-2xl font-bold text-slate-800">My activities</span>
         </div>
       </header>
+
+      {offlineUsed && (
+        <p className="flex items-center justify-center gap-2 rounded-full bg-amber-100 px-5 py-2 text-base font-bold text-amber-800">
+          <span aria-hidden>📴</span>
+          Offline — these are your saved activities
+        </p>
+      )}
 
       {error && (
         <p className="rounded-2xl bg-rose-50 p-4 text-center text-lg font-semibold text-rose-600">

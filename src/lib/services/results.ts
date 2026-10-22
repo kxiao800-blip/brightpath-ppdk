@@ -28,6 +28,12 @@ export interface SubmitActivityResultInput {
   totalItems?: number;
   durationMs?: number;
   completedAt?: string;
+  /**
+   * OFFLINE_SYNC marks a run that was completed without a network and
+   * uploaded later by the sync client (PRD F8 "offline backfill").
+   * It never changes scoring; it only labels the report entry.
+   */
+  syncedFrom?: "ONLINE" | "OFFLINE_SYNC";
 }
 
 export interface SubmitActivityResult {
@@ -91,6 +97,11 @@ export async function submitActivityResult(
     return invalid("completedAt cannot be in the future");
   }
 
+  const syncedFrom = (input.syncedFrom ?? "ONLINE") as string;
+  if (syncedFrom !== "ONLINE" && syncedFrom !== "OFFLINE_SYNC") {
+    return invalid("syncedFrom must be ONLINE or OFFLINE_SYNC");
+  }
+
   const resultId = input.resultId;
   const assignmentId = input.assignmentId;
 
@@ -124,7 +135,7 @@ export async function submitActivityResult(
         totalItems: totalItems as number,
         durationMs: durationMs as number,
         completedAt,
-        syncedFrom: "ONLINE",
+        syncedFrom: syncedFrom as "ONLINE" | "OFFLINE_SYNC",
       },
     });
   } catch (error) {

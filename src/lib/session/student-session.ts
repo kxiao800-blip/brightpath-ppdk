@@ -2,6 +2,10 @@ import {
   clearDeviceToken,
   getOrCreateDeviceToken,
 } from "@/lib/offline/device-token";
+import {
+  cacheIdentity,
+  clearOfflineData,
+} from "@/lib/offline/cache";
 
 /**
  * Student session client (PRD F1): resolve deviceToken -> short-lived student
@@ -11,14 +15,23 @@ import {
  * When resolution returns 401 the binding is gone (unbind takes effect
  * server-side immediately, PRD F9), so local identity is wiped and the user
  * is guided back to the binding flow.
+ *
+ * Offline start (T7.1): a fully closed app loses sessionStorage, so the last
+ * known student identity is also cached in IndexedDB. With no network the
+ * login page can still show that child's avatar and let them work through
+ * downloaded activities; the JWT is absent (token = null) and uploads are
+ * queued for later (T7.3).
  */
 
 const SESSION_KEY = "brightpath.student_session";
+const OFFLINE_SESSION_MS = 12 * 60 * 60 * 1000;
 
 export interface StudentSession {
-  token: string;
+  /** null in offline mode: no server-issued JWT is available. */
+  token: string | null;
   expiresAt: number;
   student: { displayName: string; avatar: string };
+  offline?: boolean;
 }
 
 export function getStoredSession(): StudentSession | null {
@@ -28,9 +41,9 @@ export function getStoredSession(): StudentSession | null {
     if (!raw) return null;
     const parsed = JSON.parse(raw) as StudentSession;
     if (
-      !parsed.token ||
       typeof parsed.expiresAt !== "number" ||
-      parsed.expiresAt < Date.now()
+      parsed.expiresAt < Date.now() ||
+      !parsed.student
     ) {
       window.sessionStorage.removeItem(SESSION_KEY);
       return null;
@@ -83,14 +96,37 @@ export async function resolveAndStoreSession(): Promise<ResolveOutcome> {
     return { status: "offline", session: getStoredSession() };
   }
 
-  if (!res.ok) {
+  if (res.status === 401 || res.status === 403) {
     // Binding no longer valid server-side: wipe local identity (PRD §8).
     await clearDeviceToken();
     clearStoredSession();
+    await clearOfflineData().catch(() => undefined);
     return { status: "unbound" };
+  }
+
+  if (!res.ok) {
+    // Server trouble is not an unbind: keep the local session for a retry.
+    return { status: "offline", session: getStoredSession() };
   }
 
   const session = (await res.json()) as StudentSession;
   storeSession(session);
+  await cacheIdentity(session.student).catch(() => undefined);
   return { status: "ok", session };
+}
+
+/**
+ * Builds a local-only session from the cached identity when the app starts
+ * fully offline (cold start in airplane mode).
+ */
+export function offlineSessionFromIdentity(identity: {
+  displayName: string;
+  avatar: string;
+}): StudentSession {
+  return {
+    token: null,
+    expiresAt: Date.now() + OFFLINE_SESSION_MS,
+    student: identity,
+    offline: true,
+  };
 }

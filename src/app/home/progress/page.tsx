@@ -5,27 +5,18 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { avatarEmoji } from "@/lib/avatar";
 import {
+  cacheProgress,
+  getCachedActivities,
+  getCachedProgress,
+  mergeOfflineProgress,
+  type StudentProgressView,
+} from "@/lib/offline/cache";
+import { localBestIncludingPending } from "@/lib/offline/queue";
+import {
   clearStoredSession,
   getStoredSession,
   type StudentSession,
 } from "@/lib/session/student-session";
-
-interface ProgressItem {
-  assignmentId: string;
-  activityId: string;
-  titleEn: string;
-  titleMs: string | null;
-  coverImageUrl: string | null;
-  bestStars: number;
-  completed: boolean;
-}
-
-interface Progress {
-  totalStars: number;
-  completedCount: number;
-  totalActivities: number;
-  items: ProgressItem[];
-}
 
 /**
  * My progress (T5.4, PRD F6): a star total and one badge per content pack.
@@ -34,8 +25,9 @@ interface Progress {
 export default function ProgressPage() {
   const router = useRouter();
   const [session, setSession] = useState<StudentSession | null>(null);
-  const [progress, setProgress] = useState<Progress | null>(null);
+  const [progress, setProgress] = useState<StudentProgressView | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [offlineUsed, setOfflineUsed] = useState(false);
 
   useEffect(() => {
     const stored = getStoredSession();
@@ -46,25 +38,41 @@ export default function ProgressPage() {
     setSession(stored);
 
     let cancelled = false;
-    fetch("/api/student/progress", {
-      headers: { authorization: `Bearer ${stored.token}` },
-    })
-      .then(async (res) => {
-        if (res.status === 401 || res.status === 403) {
-          clearStoredSession();
-          router.replace("/");
-          return;
+    void (async () => {
+      let serverProgress: StudentProgressView | null = await getCachedProgress();
+      let online = false;
+
+      if (stored.token) {
+        try {
+          const res = await fetch("/api/student/progress", {
+            headers: { authorization: `Bearer ${stored.token}` },
+          });
+          if (res.status === 401 || res.status === 403) {
+            clearStoredSession();
+            router.replace("/");
+            return;
+          }
+          if (res.ok) {
+            const data = (await res.json()) as StudentProgressView;
+            serverProgress = data;
+            online = true;
+            await cacheProgress(data);
+          }
+        } catch {
+          // Offline: use cached stars below.
         }
-        if (!res.ok) {
-          if (!cancelled) setError("We could not load your stars. Please try again.");
-          return;
-        }
-        const data = (await res.json()) as Progress;
-        if (!cancelled) setProgress(data);
-      })
-      .catch(() => {
-        if (!cancelled) setError("Can't reach the school server right now.");
-      });
+      }
+
+      const [fallbackList, localBests] = await Promise.all([
+        getCachedActivities(),
+        localBestIncludingPending(),
+      ]);
+      if (cancelled) return;
+      const merged = mergeOfflineProgress(serverProgress, fallbackList, localBests);
+      if (merged) setProgress(merged);
+      else setError("Can't reach the school server right now. Please try again.");
+      setOfflineUsed(!online);
+    })();
 
     return () => {
       cancelled = true;
@@ -97,6 +105,13 @@ export default function ProgressPage() {
           <span className="text-2xl font-bold text-slate-800">My stars</span>
         </div>
       </header>
+
+      {offlineUsed && (
+        <p className="flex items-center justify-center gap-2 rounded-full bg-amber-100 px-5 py-2 text-base font-bold text-amber-800">
+          <span aria-hidden>📴</span>
+          Offline — stars saved on this tablet
+        </p>
+      )}
 
       {error && (
         <p className="rounded-2xl bg-rose-50 p-4 text-center text-lg font-semibold text-rose-600">

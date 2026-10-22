@@ -4,6 +4,14 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { avatarEmoji } from "@/lib/avatar";
 import {
+  cacheProgress,
+  getCachedActivities,
+  getCachedProgress,
+  mergeOfflineProgress,
+  type StudentProgressView,
+} from "@/lib/offline/cache";
+import { localBestIncludingPending } from "@/lib/offline/queue";
+import {
   clearStoredSession,
   getStoredSession,
   type StudentSession,
@@ -19,6 +27,7 @@ export default function HomePage() {
   const [session, setSession] = useState<StudentSession | null>(null);
   const [ready, setReady] = useState(false);
   const [totalStars, setTotalStars] = useState<number | null>(null);
+  const [offlineUsed, setOfflineUsed] = useState(false);
 
   useEffect(() => {
     const stored = getStoredSession();
@@ -30,22 +39,40 @@ export default function HomePage() {
     setReady(true);
 
     let cancelled = false;
-    fetch("/api/student/progress", {
-      headers: { authorization: `Bearer ${stored.token}` },
-    })
-      .then(async (res) => {
-        if (res.status === 401 || res.status === 403) {
-          clearStoredSession();
-          router.replace("/");
-          return;
+    void (async () => {
+      let serverProgress: StudentProgressView | null = await getCachedProgress();
+      let online = false;
+
+      if (stored.token) {
+        try {
+          const res = await fetch("/api/student/progress", {
+            headers: { authorization: `Bearer ${stored.token}` },
+          });
+          if (res.status === 401 || res.status === 403) {
+            clearStoredSession();
+            router.replace("/");
+            return;
+          }
+          if (res.ok) {
+            const data = (await res.json()) as StudentProgressView;
+            serverProgress = data;
+            online = true;
+            await cacheProgress(data);
+          }
+        } catch {
+          // Offline: fall through to the cached snapshot (T7.2/T7.5).
         }
-        if (!res.ok) return;
-        const data = (await res.json()) as { totalStars: number };
-        if (!cancelled) setTotalStars(data.totalStars);
-      })
-      .catch(() => {
-        // Offline is handled by the offline milestone; keep the page usable.
-      });
+      }
+
+      const [fallbackList, localBests] = await Promise.all([
+        getCachedActivities(),
+        localBestIncludingPending(),
+      ]);
+      if (cancelled) return;
+      const merged = mergeOfflineProgress(serverProgress, fallbackList, localBests);
+      setTotalStars(merged ? merged.totalStars : null);
+      setOfflineUsed(!online);
+    })();
 
     return () => {
       cancelled = true;
@@ -70,6 +97,13 @@ export default function HomePage() {
           Hi, {session.student.displayName}!
         </span>
       </div>
+
+      {offlineUsed && (
+        <p className="flex items-center gap-2 rounded-full bg-amber-100 px-5 py-2 text-base font-bold text-amber-800">
+          <span aria-hidden>📴</span>
+          Offline — showing your saved work
+        </p>
+      )}
 
       <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
         <button

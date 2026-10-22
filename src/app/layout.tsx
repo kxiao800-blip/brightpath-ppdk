@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import OfflineSync from "./components/OfflineSync";
 import ServiceWorkerRegister from "./components/ServiceWorkerRegister";
 import "./globals.css";
 
@@ -25,6 +26,7 @@ export default function RootLayout({
     <html lang="en">
       <body className="antialiased bg-slate-50 text-slate-900">
         <ServiceWorkerRegister />
+        <OfflineSync />
         {children}
       </body>
     </html>
