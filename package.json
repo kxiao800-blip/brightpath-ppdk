@@ -14,13 +14,16 @@
     "db:migrate:sql": "prisma migrate diff --from-empty --to-schema-datamodel prisma/schema.prisma --script > prisma/migrations/0001_init/migration.sql",
     "db:setup": "tsx --env-file=.env scripts/db-apply-migration.mjs",
     "db:seed": "tsx --env-file=.env prisma/seed.ts",
-    "test": "echo \"no unit tests yet\" && exit 0"
+    "test": "vitest run",
+    "test:unit": "vitest run tests/unit",
+    "test:integration": "vitest run tests/integration"
   },
   "dependencies": {
     "@neondatabase/serverless": "^1.2.0",
     "@prisma/adapter-neon": "^6.19.3",
     "@prisma/client": "^6",
     "bcryptjs": "^3.0.3",
+    "jose": "^6.2.13",
     "next": "^15",
     "react": "^19",
     "react-dom": "^19"
@@ -34,9 +37,11 @@
     "@types/react-dom": "^19",
     "eslint": "^9",
     "eslint-config-next": "^15",
+    "fake-indexeddb": "^6.2.6",
     "prisma": "^6",
     "tailwindcss": "^4",
     "tsx": "^4.23.15",
-    "typescript": "^5"
+    "typescript": "^5",
+    "vitest": "^5.0.5"
   }
 }

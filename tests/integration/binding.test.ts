@@ -1,0 +1,304 @@
+import { randomUUID } from "node:crypto";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { createHash } from "node:crypto";
+import "../helpers/load-env";
+import { prisma } from "@/lib/db";
+import {
+  confirmBinding,
+  listClassStudents,
+  resolveStudentSession,
+} from "@/lib/services/binding";
+
+/**
+ * M3 integration tests against the real Neon database (fictional seed data):
+ * binding flow T3.2, second-instance rejection T3.6, and session
+ * resolution T3.3 including the unbind-invalidation acceptance case.
+ *
+ * Uses seeded Sunflower Class (SUN2026) with students Adi/Maya and teacher
+ * farah@brightpath.test (dev password Test1234!). Every test cleans up the
+ * DeviceBinding rows it creates.
+ */
+
+const SUN_CODE = "SUN2026";
+const RAIN_CODE = "RAIN2026";
+const TEACHER_OK = { email: "farah@brightpath.test", password: "Test1234!" };
+
+function hash(token: string): string {
+  return createHash("sha256").update(token).digest("hex");
+}
+
+let adiId = "";
+let mayaId = "";
+let raviId = "";
+
+beforeAll(async () => {
+  const sun = await prisma.class.findUnique({ where: { classCode: SUN_CODE } });
+  const rain = await prisma.class.findUnique({ where: { classCode: RAIN_CODE } });
+  if (!sun || !rain) {
+    throw new Error("Seed data missing - run `npm run db:seed` first");
+  }
+  const adi = await prisma.student.findFirstOrThrow({
+    where: { displayName: "Adi", classId: sun.id },
+  });
+  adiId = adi.id;
+  const maya = await prisma.student.findFirstOrThrow({
+    where: { displayName: "Maya", classId: sun.id },
+  });
+  const ravi = await prisma.student.findFirstOrThrow({
+    where: { displayName: "Ravi", classId: rain.id },
+  });
+  mayaId = maya.id;
+  raviId = ravi.id;
+});
+
+beforeEach(async () => {
+  // Clean any bindings left over by previous runs for the students we touch.
+  await prisma.deviceBinding.deleteMany({
+    where: { studentId: { in: [adiId, mayaId, raviId] } },
+  });
+});
+
+afterAll(async () => {
+  await prisma.deviceBinding.deleteMany({
+    where: { studentId: { in: [adiId, mayaId, raviId] } },
+  });
+  await prisma.$disconnect();
+});
+
+describe("T3.2 step 1: class code -> avatar wall", () => {
+  it("returns the student list for a valid class code (case-insensitive)", async () => {
+    const result = await listClassStudents("sun2026");
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.data.className).toBe("Sunflower Class");
+    expect(result.data.students.length).toBe(4);
+    const adi = result.data.students.find((s) => s.displayName === "Adi");
+    expect(adi).toBeDefined();
+    expect(adi?.avatar).toBe("cat");
+    expect(adi?.bound).toBe(false);
+    // data minimization: no other fields exposed
+    expect(Object.keys(adi ?? {}).sort()).toEqual(["avatar", "bound", "displayName", "id"]);
+  });
+
+  it("rejects an unknown class code with 404", async () => {
+    const result = await listClassStudents("NOPE0000");
+    expect(result).toEqual({ ok: false, status: 404, error: "Class code not found" });
+  });
+
+  it("rejects an empty class code with 400", async () => {
+    const result = await listClassStudents("  ");
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.status).toBe(400);
+  });
+});
+
+describe("T3.2 step 2: teacher-confirmed binding", () => {
+  it("binds a student after valid teacher verification and stores only the token hash", async () => {
+    const token = randomUUID();
+    const result = await confirmBinding({
+      classCode: SUN_CODE,
+      studentId: adiId,
+      tokenHash: hash(token),
+      teacherEmail: TEACHER_OK.email,
+      teacherPassword: TEACHER_OK.password,
+    });
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.data.student).toEqual({ displayName: "Adi", avatar: "cat" });
+
+    // DB row: ACTIVE with the hashed token (never the raw token).
+    const binding = await prisma.deviceBinding.findUnique({
+      where: { tokenHash: hash(token) },
+    });
+    expect(binding).not.toBeNull();
+    expect(binding?.studentId).toBe(adiId);
+    expect(binding?.status).toBe("ACTIVE");
+    expect(binding?.tokenHash).not.toBe(token);
+
+    // Response audit (baseline fix #4): no teacher credential of any kind.
+    const raw = JSON.stringify(result.data).toLowerCase();
+    expect(raw).not.toContain("password");
+    expect(raw).not.toContain("farah");
+    expect(raw).not.toContain("token");
+    expect(raw).not.toContain("role");
+    expect(raw).not.toContain("userid");
+  });
+
+  it("rejects wrong teacher password with 401 and creates no binding", async () => {
+    const result = await confirmBinding({
+      classCode: SUN_CODE,
+      studentId: mayaId,
+      tokenHash: hash(randomUUID()),
+      teacherEmail: TEACHER_OK.email,
+      teacherPassword: "WrongPass1!",
+    });
+    expect(result).toEqual({ ok: false, status: 401, error: "Invalid teacher credentials" });
+
+    const bindings = await prisma.deviceBinding.findMany({
+      where: { studentId: mayaId },
+    });
+    expect(bindings).toHaveLength(0);
+  });
+
+  it("rejects unknown class code with 404", async () => {
+    const result = await confirmBinding({
+      classCode: "BAD0000",
+      studentId: adiId,
+      tokenHash: hash(randomUUID()),
+      teacherEmail: TEACHER_OK.email,
+      teacherPassword: TEACHER_OK.password,
+    });
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.status).toBe(404);
+  });
+
+  it("rejects a student from another class with 404 (cross-class guard)", async () => {
+    const result = await confirmBinding({
+      classCode: SUN_CODE, // Adi is in SUN, but we request Ravi (RAIN)
+      studentId: raviId,
+      tokenHash: hash(randomUUID()),
+      teacherEmail: TEACHER_OK.email,
+      teacherPassword: TEACHER_OK.password,
+    });
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.status).toBe(404);
+  });
+});
+
+describe("T3.6: second-instance rejection", () => {
+  it("rejects a second device binding the same student with 409 and teacher-contact wording", async () => {
+    const first = await confirmBinding({
+      classCode: SUN_CODE,
+      studentId: adiId,
+      tokenHash: hash(randomUUID()),
+      teacherEmail: TEACHER_OK.email,
+      teacherPassword: TEACHER_OK.password,
+    });
+    expect(first.ok).toBe(true);
+
+    const second = await confirmBinding({
+      classCode: SUN_CODE,
+      studentId: adiId,
+      tokenHash: hash(randomUUID()), // different device
+      teacherEmail: TEACHER_OK.email,
+      teacherPassword: TEACHER_OK.password,
+    });
+    expect(second.ok).toBe(false);
+    if (!second.ok) {
+      expect(second.status).toBe(409);
+      expect(second.error).toContain("contact your teacher");
+    }
+  });
+
+  it("rejects the same device binding a second student while active (409)", async () => {
+    const deviceToken = randomUUID();
+    const first = await confirmBinding({
+      classCode: SUN_CODE,
+      studentId: adiId,
+      tokenHash: hash(deviceToken),
+      teacherEmail: TEACHER_OK.email,
+      teacherPassword: TEACHER_OK.password,
+    });
+    expect(first.ok).toBe(true);
+
+    const second = await confirmBinding({
+      classCode: SUN_CODE,
+      studentId: mayaId,
+      tokenHash: hash(deviceToken), // same device, another student
+      teacherEmail: TEACHER_OK.email,
+      teacherPassword: TEACHER_OK.password,
+    });
+    expect(second.ok).toBe(false);
+    if (!second.ok) expect(second.status).toBe(409);
+  });
+});
+
+describe("T3.3: session resolution and unbind invalidation", () => {
+  it("resolves an active binding to student identity and updates lastSeenAt", async () => {
+    const token = randomUUID();
+    await confirmBinding({
+      classCode: SUN_CODE,
+      studentId: adiId,
+      tokenHash: hash(token),
+      teacherEmail: TEACHER_OK.email,
+      teacherPassword: TEACHER_OK.password,
+    });
+
+    const resolved = await resolveStudentSession(hash(token));
+    expect(resolved.ok).toBe(true);
+    if (!resolved.ok) return;
+    expect(resolved.data.studentId).toBe(adiId);
+    expect(resolved.data.student).toEqual({ displayName: "Adi", avatar: "cat" });
+
+    const binding = await prisma.deviceBinding.findUnique({
+      where: { tokenHash: hash(token) },
+    });
+    expect(binding?.lastSeenAt).not.toBeNull();
+  });
+
+  it("returns 401 for an unknown token", async () => {
+    const resolved = await resolveStudentSession(hash(randomUUID()));
+    expect(resolved).toEqual({ ok: false, status: 401, error: "Device is not bound" });
+  });
+
+  it("returns 401 after unbind — old token is invalidated server-side immediately", async () => {
+    const token = randomUUID();
+    await confirmBinding({
+      classCode: SUN_CODE,
+      studentId: adiId,
+      tokenHash: hash(token),
+      teacherEmail: TEACHER_OK.email,
+      teacherPassword: TEACHER_OK.password,
+    });
+    expect((await resolveStudentSession(hash(token))).ok).toBe(true);
+
+    // Teacher-side unbind (either mode) — mirrors the M8 unbind service.
+    // updateMany wraps in a transaction (unsupported in HTTP mode); single
+    // row update by unique key instead.
+    await prisma.deviceBinding.update({
+      where: { tokenHash: hash(token) },
+      data: { status: "UNBOUND", unboundAt: new Date() },
+    });
+
+    const after = await resolveStudentSession(hash(token));
+    expect(after.ok).toBe(false);
+    if (!after.ok) expect(after.status).toBe(401);
+  });
+
+  it("allows the same device token to rebind after unbind (row reuse)", async () => {
+    const token = randomUUID();
+    await confirmBinding({
+      classCode: SUN_CODE,
+      studentId: adiId,
+      tokenHash: hash(token),
+      teacherEmail: TEACHER_OK.email,
+      teacherPassword: TEACHER_OK.password,
+    });
+    await prisma.deviceBinding.update({
+      where: { tokenHash: hash(token) },
+      data: { status: "UNBOUND", unboundAt: new Date() },
+    });
+
+    const rebind = await confirmBinding({
+      classCode: SUN_CODE,
+      studentId: mayaId, // may rebind to a different student on same device
+      tokenHash: hash(token),
+      teacherEmail: TEACHER_OK.email,
+      teacherPassword: TEACHER_OK.password,
+    });
+    expect(rebind.ok).toBe(true);
+
+    const resolved = await resolveStudentSession(hash(token));
+    expect(resolved.ok).toBe(true);
+    if (resolved.ok) expect(resolved.data.studentId).toBe(mayaId);
+
+    // Row reuse: still exactly one row for this token hash.
+    const rows = await prisma.deviceBinding.findMany({
+      where: { tokenHash: hash(token) },
+    });
+    expect(rows).toHaveLength(1);
+    expect(rows[0].status).toBe("ACTIVE");
+    expect(rows[0].unboundAt).toBeNull();
+  });
+});

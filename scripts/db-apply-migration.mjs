@@ -1,6 +1,6 @@
 /**
- * Applies prisma/migrations/0001_init/migration.sql to Neon over the
- * serverless HTTP driver (port 443), then records the migration in
+ * Applies every prisma/migrations/<name>/migration.sql to Neon over the
+ * serverless HTTP driver (port 443), then records each migration in
  * _prisma_migrations so a future `prisma migrate deploy` (from an
  * unrestricted network) recognizes it as applied.
  *
@@ -11,7 +11,9 @@
  *
  * Idempotent: "already exists" errors are skipped, so it can be re-run.
  */
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { join } from "node:path";
 import { createHash, randomUUID } from "node:crypto";
 import { neon } from "@neondatabase/serverless";
 
@@ -23,14 +25,19 @@ if (!url) {
 
 const sql = neon(url);
 
-const MIGRATION_NAME = "0001_init";
-const MIGRATION_FILE = new URL(
-  "../prisma/migrations/0001_init/migration.sql",
-  import.meta.url
+const MIGRATIONS_DIR = fileURLToPath(
+  new URL("../prisma/migrations", import.meta.url)
 );
 
-async function main() {
-  const migrationSql = readFileSync(MIGRATION_FILE, "utf8");
+function listMigrations() {
+  return readdirSync(MIGRATIONS_DIR)
+    .filter((name) => /^\d+_/.test(name))
+    .sort();
+}
+
+async function applyMigration(migrationName) {
+  const migrationFile = join(MIGRATIONS_DIR, migrationName, "migration.sql");
+  const migrationSql = readFileSync(migrationFile, "utf8");
 
   // Strip comment lines first (each "-- CreateTable" header precedes its
   // statement; splitting on ";\n" would otherwise leave comments glued to
@@ -45,7 +52,7 @@ async function main() {
     .map((s) => s.trim())
     .filter((s) => s.length > 0);
 
-  console.log(`Applying ${statements.length} statements over Neon HTTP driver...`);
+  console.log(`[${migrationName}] applying ${statements.length} statements over Neon HTTP driver...`);
 
   let applied = 0;
   let skipped = 0;
@@ -65,7 +72,7 @@ async function main() {
       throw error;
     }
   }
-  console.log(`Applied ${applied} statements, skipped ${skipped} (already existing).`);
+  console.log(`[${migrationName}] applied ${applied}, skipped ${skipped} (already existing).`);
 
   // Record the migration the same way `prisma migrate deploy` would.
   await sql`
@@ -81,19 +88,27 @@ async function main() {
     )
   `;
   // Remove any stale record of this migration before inserting a fresh one.
-  await sql`DELETE FROM "_prisma_migrations" WHERE migration_name = ${MIGRATION_NAME}`;
+  await sql`DELETE FROM "_prisma_migrations" WHERE migration_name = ${migrationName}`;
 
   const checksum = createHash("sha256").update(migrationSql).digest("hex");
   await sql`
     INSERT INTO "_prisma_migrations"
       (id, checksum, finished_at, applied_steps_count, started_at, migration_name)
     VALUES
-      (${randomUUID()}, ${checksum}, CURRENT_TIMESTAMP, 1, CURRENT_TIMESTAMP, ${MIGRATION_NAME})
+      (${randomUUID()}, ${checksum}, CURRENT_TIMESTAMP, 1, CURRENT_TIMESTAMP, ${migrationName})
   `;
 
-  console.log(`Migration ${MIGRATION_NAME} recorded (checksum ${checksum.slice(0, 12)}...).`);
+  console.log(`[${migrationName}] recorded (checksum ${checksum.slice(0, 12)}...).`);
+}
 
-  // Smoke check: list public tables.
+async function main() {
+  const migrations = listMigrations();
+  console.log(`Found ${migrations.length} migration(s): ${migrations.join(", ")}`);
+  for (const name of migrations) {
+    await applyMigration(name);
+  }
+
+  // Smoke check: list public tables and indexes on DeviceBinding.
   const tables = await sql`
     SELECT table_name FROM information_schema.tables
     WHERE table_schema = 'public' ORDER BY table_name

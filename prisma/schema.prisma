@@ -96,6 +96,10 @@ model Student {
 
 // One ACTIVE binding per student at a time (enforced in API layer by checking
 // existing ACTIVE row for the student; token hash is globally unique).
+// Race-safe backstop for the non-transactional binding flow: partial unique
+// index "DeviceBinding_active_student_unique" ON (studentId) WHERE status='ACTIVE'
+// lives in migrations/0002_binding_unique_active (Prisma cannot express
+// partial indexes in the DSL).
 // Server stores SHA-256 hash of deviceToken only (PRD F1).
 model DeviceBinding {
   id         String        @id @default(cuid())
