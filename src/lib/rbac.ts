@@ -34,6 +34,15 @@ export function hasRole(claims: SessionClaims, ...allowed: SessionRole[]): boole
   return allowed.includes(claims.role);
 }
 
+/**
+ * Type-safe staff role extraction: narrows SessionClaims to the
+ * "teacher" | "admin" role value so route handlers can pass it to services
+ * without a cast. Null for student claims (caller returns 403).
+ */
+export function staffRole(claims: SessionClaims): "teacher" | "admin" | null {
+  return claims.role === "teacher" || claims.role === "admin" ? claims.role : null;
+}
+
 export function unauthorized(message = "Authentication required"): Response {
   return Response.json({ error: message }, { status: 401 });
 }

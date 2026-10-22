@@ -26,7 +26,7 @@ export type ServiceResult<T> =
   | { ok: true; data: T }
   | { ok: false; status: number; error: string };
 
-function isUniqueViolation(error: unknown): boolean {
+export function isUniqueViolation(error: unknown): boolean {
   const text = String(
     (error as { code?: string; message?: string })?.code ??
       (error as { message?: string })?.message ??
@@ -54,7 +54,7 @@ export async function listClassStudents(
   }
 
   const students = await prisma.student.findMany({
-    where: { classId: klass.id },
+    where: { classId: klass.id, deletedAt: null },
     orderBy: { displayName: "asc" },
     select: { id: true, displayName: true, avatar: true },
   });
@@ -111,9 +111,10 @@ export async function confirmBinding(
     return { ok: false, status: 404, error: "Class code not found" };
   }
 
-  // Student must belong to the given class (prevents cross-class binding).
+  // Student must belong to the given class (prevents cross-class binding);
+  // soft-deleted profiles cannot be bound either (T2.3).
   const student = await prisma.student.findFirst({
-    where: { id: studentId, classId: klass.id },
+    where: { id: studentId, classId: klass.id, deletedAt: null },
   });
   if (!student) {
     return { ok: false, status: 404, error: "Student not found in this class" };

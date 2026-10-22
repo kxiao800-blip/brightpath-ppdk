@@ -2,13 +2,13 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { saveStaffSession } from "@/lib/staff-session";
 
 /**
  * Teacher login (adult gate, F2/T2.1 minimal). Successful login stores the
  * staff JWT in sessionStorage only (teacher session, never mixed with the
  * student session).
  */
-const STAFF_KEY = "brightpath.staff_session";
 
 export default function TeacherLoginPage() {
   const router = useRouter();
@@ -29,17 +29,18 @@ export default function TeacherLoginPage() {
       const data = (await res.json()) as {
         token?: string;
         expiresAt?: number;
-        user?: { name: string; role: string };
+        user?: { name: string; role: "teacher" | "admin" };
         error?: string;
       };
-      if (!res.ok || !data.token || !data.user) {
+      if (!res.ok || !data.token || !data.expiresAt || !data.user) {
         setError(data.error ?? "Login failed");
         return;
       }
-      window.sessionStorage.setItem(
-        STAFF_KEY,
-        JSON.stringify({ token: data.token, expiresAt: data.expiresAt, user: data.user }),
-      );
+      saveStaffSession({
+        token: data.token,
+        expiresAt: data.expiresAt,
+        user: { name: data.user.name, role: data.user.role },
+      });
       router.replace("/teacher");
     } catch {
       setError("Cannot reach the server. Check the internet connection.");

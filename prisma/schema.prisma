@@ -78,14 +78,17 @@ model Class {
   students Student[]
 }
 
-// Student profile: data minimization - display name + preset avatar only (PRD §1)
+// Student profile: data minimization - display name + preset avatar only (PRD §1).
+// deletedAt: soft delete (T2.3) - removing a student hides them from rosters
+// but keeps bindings/results/bests (soft reference check, no cascade deletes).
 model Student {
-  id          String   @id @default(cuid())
+  id          String    @id @default(cuid())
   displayName String
   avatar      String
   classId     String
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  deletedAt   DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
 
   class       Class            @relation(fields: [classId], references: [id])
   bindings    DeviceBinding[]

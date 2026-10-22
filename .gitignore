@@ -14,6 +14,9 @@ build/
 # extracted artifacts (intermediate, not part of deliverable)
 _temp_extracted/
 
+# lark-cli doc authoring workspaces (local drafts, not part of deliverable)
+draft_*/
+
 # testing
 coverage/
 playwright-report/

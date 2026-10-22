@@ -4,7 +4,7 @@
  * still show the app shell from cache. This spike proves the mechanism;
  * M7 (T7.1) will extend caching to course content and IndexedDB data.
  */
-const CACHE = "brightpath-shell-v1";
+const CACHE = "brightpath-shell-v2";
 const APP_SHELL = ["/", "/manifest.webmanifest", "/icons/icon.svg"];
 
 self.addEventListener("install", (event) => {
@@ -35,6 +35,10 @@ self.addEventListener("fetch", (event) => {
 
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
+
+  // API responses are dynamic, authorized data — NEVER serve them from
+  // cache (v1 bug: stale /api/* GETs poisoned the teacher dashboard).
+  if (url.pathname.startsWith("/api/")) return;
 
   // Navigation requests: network-first with cache fallback so a visited
   // page keeps working offline (cold start falls back to cached shell "/").
