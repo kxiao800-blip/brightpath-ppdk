@@ -180,6 +180,8 @@ describe("engine registry (T4.1)", () => {
   it("registers the built-in engines through the composition root", () => {
     registerBuiltInEngines();
     expect(hasEngine("PAIRING")).toBe(true);
+    expect(hasEngine("LISTEN_PICK")).toBe(true);
+    expect(hasEngine("COUNTING")).toBe(true);
   });
 });
 

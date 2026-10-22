@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" role="img" aria-label="bag">
+  <rect width="128" height="128" rx="24" fill="#E0F2F1"/>
+  <rect x="38" y="46" width="52" height="52" rx="16" fill="#00897B"/>
+  <path d="M50 46 q0-18 14-18 q14 0 14 18" stroke="#004D40" stroke-width="6" fill="none" stroke-linecap="round"/>
+  <rect x="48" y="68" width="32" height="18" rx="6" fill="#4DB6AC"/>
+  <rect x="60" y="70" width="8" height="14" rx="3" fill="#004D40"/>
+  <path d="M46 46 h36" stroke="#004D40" stroke-width="4" stroke-linecap="round"/>
+</svg>

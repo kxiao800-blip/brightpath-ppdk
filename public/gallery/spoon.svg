@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" role="img" aria-label="spoon">
+  <rect width="128" height="128" rx="24" fill="#ECEFF1"/>
+  <ellipse cx="64" cy="40" rx="18" ry="22" fill="#78909C"/>
+  <ellipse cx="64" cy="38" rx="12" ry="15" fill="#B0BEC5"/>
+  <rect x="59" y="58" width="10" height="48" rx="5" fill="#78909C"/>
+  <rect x="60" y="60" width="4" height="42" rx="2" fill="#CFD8DC" opacity="0.8"/>
+</svg>

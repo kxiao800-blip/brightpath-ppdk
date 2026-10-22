@@ -68,13 +68,26 @@ export interface EngineOptionView {
   ariaLabel: string;
 }
 
+/**
+ * How the prompt is presented. The player renders each mode with the same
+ * generic components: a picture to match (image), a speaker to listen to
+ * (listen), or repeated objects to count (count).
+ */
+export type EnginePromptMode = "image" | "listen" | "count";
+
 /** Child-facing view model, rendered by the generic activity player. */
 export interface EngineView {
   kind: "choice-grid";
   columns: 2 | 3;
+  /** Defaults to "image" when omitted. */
+  promptMode?: EnginePromptMode;
   promptImageUrl: string | null;
   promptAudioUrl: string | null;
   promptEn: string | null;
+  /** Malay prompt text, read by TTS when a Malay voice is installed. */
+  promptMs?: string | null;
+  /** Number of objects to show for "count" prompts. */
+  promptCount?: number | null;
   progress: { index: number; total: number };
   hintLevel: EngineHintLevel;
   /** Option to blink/reveal when hintLevel >= 2. */

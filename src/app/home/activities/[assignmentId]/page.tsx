@@ -6,8 +6,17 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { registerBuiltInEngines } from "@/engines";
 import { toEngineContent, type StudentActivityContent } from "@/engines/content";
 import { startEngine, type EngineRunner } from "@/engines/dispatcher";
-import type { EngineContent, EngineFeedback, EngineResult } from "@/engines/types";
+import type { EngineContent, EngineFeedback, EngineResult, EngineView } from "@/engines/types";
 import { playCheer, playCorrect, playWrong, unlockAudio } from "@/lib/feedback-audio";
+import {
+  buildSpeechPlan,
+  getSpeechAvailability,
+  missingMalayVoiceMessage,
+  playPrerecorded,
+  speakPlan,
+  speechUnavailableMessage,
+  stopSpeech,
+} from "@/lib/tts";
 import { clearStoredSession, getStoredSession } from "@/lib/session/student-session";
 
 registerBuiltInEngines();
@@ -32,12 +41,15 @@ export default function ActivityPlayerPage() {
   const [chosenId, setChosenId] = useState<string | null>(null);
   const [result, setResult] = useState<EngineResult | null>(null);
   const [saveState, setSaveState] = useState<"idle" | "saving" | "saved" | "failed">("idle");
+  const [speechNotice, setSpeechNotice] = useState<string | null>(null);
 
   const timer = useRef<number | null>(null);
   const startedAt = useRef<number>(Date.now());
   const resultId = useRef<string | null>(null);
   const firstOptionRef = useRef<HTMLButtonElement | null>(null);
   const replayRef = useRef<HTMLButtonElement | null>(null);
+  const hasInteracted = useRef(false);
+  const spokenQuestion = useRef<string>("");
 
   useEffect(() => {
     const session = getStoredSession();
@@ -132,10 +144,39 @@ export default function ActivityPlayerPage() {
     [assignmentId, content],
   );
 
+  /**
+   * Read the current prompt aloud (PRD F4 engine ②). Uses a prerecorded clip
+   * when the pack ships one, otherwise system TTS. Malay is never read with an
+   * English voice: without the Malay pack we show install guidance instead.
+   */
+  const speakPrompt = useCallback((current: EngineView) => {
+    if (current.promptMode !== "listen") return;
+    hasInteracted.current = true;
+    if (current.promptAudioUrl) {
+      setSpeechNotice(null);
+      playPrerecorded(current.promptAudioUrl);
+      return;
+    }
+    const availability = getSpeechAvailability();
+    if (!availability.supported) {
+      setSpeechNotice(speechUnavailableMessage());
+      return;
+    }
+    const plan = buildSpeechPlan(
+      { textEn: current.promptEn, textMs: current.promptMs },
+      availability,
+      { slow: true },
+    );
+    setSpeechNotice(plan.needsMalayInstall ? missingMalayVoiceMessage() : null);
+    speakPlan(plan.steps);
+  }, []);
+
   const choose = useCallback(
     (optionId: string) => {
       if (!runner || result) return;
       unlockAudio();
+      hasInteracted.current = true;
+      stopSpeech();
       const turn = runner.answer({ optionId });
       setRunner(turn.runner);
       setChosenId(optionId);
@@ -169,10 +210,13 @@ export default function ActivityPlayerPage() {
 
   const replay = useCallback(() => {
     if (!content) return;
+    stopSpeech();
     setResult(null);
     setFeedback(null);
     setChosenId(null);
     setSaveState("idle");
+    setSpeechNotice(null);
+    spokenQuestion.current = "";
     resultId.current = null;
     startedAt.current = Date.now();
     setRunner(startEngine(content));
@@ -180,6 +224,22 @@ export default function ActivityPlayerPage() {
 
   // Keep the session opaque, but expose the current question for a11y effects.
   const viewModel = runner ? runner.view() : null;
+
+  // Read each new listening prompt aloud once the child has tapped anything
+  // (the first tap unlocks audio in every browser we support).
+  useEffect(() => {
+    if (!viewModel || result || status !== "ready") return;
+    if (viewModel.promptMode !== "listen" || !hasInteracted.current) return;
+    const key = `${viewModel.progress.index}:${viewModel.promptEn ?? ""}`;
+    if (spokenQuestion.current === key) return;
+    const handle = window.setTimeout(() => {
+      spokenQuestion.current = key;
+      speakPrompt(viewModel);
+    }, 420);
+    return () => window.clearTimeout(handle);
+  }, [status, result, viewModel, speakPrompt]);
+
+  useEffect(() => () => stopSpeech(), []);
 
   // Switch-access / keyboard users: land on the first option of each question.
   useEffect(() => {
@@ -256,13 +316,60 @@ export default function ActivityPlayerPage() {
         <span className="min-w-16" />
       </header>
 
-      {/* Target card: the child only needs to look at this picture. */}
+      {/* Prompt card: picture to match, a speaker to listen to, or objects to count. */}
       <section
         className={`flex items-center justify-center rounded-[2rem] bg-white p-6 shadow-xl shadow-sky-900/10 transition ${
           view.hintLevel === 1 ? "ring-8 ring-amber-300 ring-offset-4" : ""
         }`}
       >
-        {view.promptImageUrl ? (
+        {view.promptMode === "listen" ? (
+          <div className="flex flex-col items-center gap-3">
+            <button
+              type="button"
+              onClick={() => {
+                unlockAudio();
+                speakPrompt(view);
+              }}
+              aria-label="Play the word"
+              className="flex min-h-44 min-w-44 items-center justify-center rounded-full bg-gradient-to-br from-sky-400 to-sky-600 text-white shadow-lg shadow-sky-900/20 transition active:scale-95 md:min-h-52 md:min-w-52"
+            >
+              <span className="text-7xl md:text-8xl" aria-hidden>
+                🔊
+              </span>
+            </button>
+            <span className="text-lg font-bold text-slate-500">Tap to listen</span>
+            {speechNotice && (
+              <p className="max-w-xs text-center text-sm font-semibold text-amber-700" aria-live="polite">
+                {speechNotice}
+              </p>
+            )}
+          </div>
+        ) : view.promptMode === "count" ? (
+          <div
+            className="flex max-w-md flex-wrap items-center justify-center gap-2 md:gap-3"
+            role="img"
+            aria-label={`${view.promptCount ?? 0} objects to count`}
+          >
+            {view.promptImageUrl ? (
+              Array.from({ length: view.promptCount ?? 0 }).map((_, index) => (
+                <NextImage
+                  key={index}
+                  src={view.promptImageUrl as string}
+                  alt=""
+                  width={96}
+                  height={96}
+                  unoptimized
+                  className="h-16 w-16 object-contain md:h-20 md:w-20"
+                  priority
+                />
+              ))
+            ) : (
+              <span className="text-8xl" aria-hidden>
+                🔢
+              </span>
+            )}
+          </div>
+        ) : view.promptImageUrl ? (
           <NextImage
             src={view.promptImageUrl}
             alt={view.promptEn ?? "Find the matching picture"}
@@ -314,6 +421,10 @@ export default function ActivityPlayerPage() {
                   unoptimized
                   className="h-24 w-24 object-contain md:h-28 md:w-28"
                 />
+              ) : option.label && /^\d+$/.test(option.label) ? (
+                <span className="text-7xl font-extrabold text-sky-700 md:text-8xl" aria-hidden>
+                  {option.label}
+                </span>
               ) : (
                 <span className="text-5xl" aria-hidden>
                   {option.label ?? "❓"}
@@ -328,7 +439,11 @@ export default function ActivityPlayerPage() {
         <p className="pb-2 text-center text-lg font-semibold text-amber-600" aria-live="polite">
           <span aria-hidden>💡</span>{" "}
           {view.hintLevel === 1
-            ? "Look at the big picture"
+            ? view.promptMode === "listen"
+              ? "Listen again, then choose"
+              : view.promptMode === "count"
+                ? "Count the pictures again"
+                : "Look at the big picture"
             : view.hintLevel === 2
               ? "One of these matches — look!"
               : "Let's try this one together"}

@@ -32,16 +32,42 @@ async function ensureClass(data: { name: string; classCode: string }) {
   return prisma.class.create({ data });
 }
 
-// Preset content packs (T1.5/T4.3). All pictures are self-drawn SVGs in
-// public/gallery, so there is no licence risk (PRD F4, ATTRIBUTION later).
-type SeedOption = { imageUrl: string; promptEn: string; promptMs: string; isCorrect?: boolean };
-type SeedGroup = { promptEn: string; promptMs: string; imageUrl: string; options: SeedOption[] };
-type SeedPack = { titleEn: string; titleMs: string; groups: SeedGroup[] };
+// Preset content packs (T1.5/T4.3/T6.2/T6.3/T6.5). All pictures are self-drawn
+// SVGs in public/gallery, so there is no licence risk (PRD F4, ATTRIBUTION later).
+//
+// Engines:
+//   PAIRING     — target picture + matching pictures
+//   LISTEN_PICK — spoken word (TTS / prerecorded) + matching pictures
+//   COUNTING    — repeated objects + numeric answers (count stored on the prompt)
+type SeedOption = {
+  imageUrl?: string;
+  promptEn?: string;
+  promptMs?: string;
+  /** Numeric answer for counting options; defaults to promptEn. */
+  value?: string;
+  isCorrect?: boolean;
+};
+type SeedGroup = {
+  promptEn: string;
+  promptMs: string;
+  imageUrl?: string;
+  /** COUNTING only: how many objects to draw. */
+  count?: number;
+  options: SeedOption[];
+};
+type SeedEngineType = "PAIRING" | "LISTEN_PICK" | "COUNTING";
+type SeedPack = {
+  titleEn: string;
+  titleMs: string;
+  engineType: SeedEngineType;
+  groups: SeedGroup[];
+};
 
-const PAIRING_PACKS: SeedPack[] = [
+const CONTENT_PACKS: SeedPack[] = [
   {
     titleEn: "Find the Same Picture",
     titleMs: "Cari Gambar yang Sama",
+    engineType: "PAIRING",
     groups: [
       {
         promptEn: "cat",
@@ -88,6 +114,7 @@ const PAIRING_PACKS: SeedPack[] = [
   {
     titleEn: "Shapes Everywhere",
     titleMs: "Bentuk di Mana-mana",
+    engineType: "PAIRING",
     groups: [
       {
         promptEn: "circle",
@@ -121,7 +148,266 @@ const PAIRING_PACKS: SeedPack[] = [
       },
     ],
   },
+  {
+    titleEn: "Letter Friends",
+    titleMs: "Kawan Huruf",
+    engineType: "PAIRING",
+    groups: [
+      {
+        promptEn: "A",
+        promptMs: "A",
+        imageUrl: "/gallery/letter-a.svg",
+        options: [
+          { imageUrl: "/gallery/letter-b.svg", promptEn: "B", promptMs: "B" },
+          { imageUrl: "/gallery/letter-a.svg", promptEn: "A", promptMs: "A", isCorrect: true },
+          { imageUrl: "/gallery/letter-c.svg", promptEn: "C", promptMs: "C" },
+        ],
+      },
+      {
+        promptEn: "B",
+        promptMs: "B",
+        imageUrl: "/gallery/letter-b.svg",
+        options: [
+          { imageUrl: "/gallery/letter-b.svg", promptEn: "B", promptMs: "B", isCorrect: true },
+          { imageUrl: "/gallery/letter-c.svg", promptEn: "C", promptMs: "C" },
+          { imageUrl: "/gallery/letter-a.svg", promptEn: "A", promptMs: "A" },
+        ],
+      },
+      {
+        promptEn: "C",
+        promptMs: "C",
+        imageUrl: "/gallery/letter-c.svg",
+        options: [
+          { imageUrl: "/gallery/letter-a.svg", promptEn: "A", promptMs: "A" },
+          { imageUrl: "/gallery/letter-c.svg", promptEn: "C", promptMs: "C", isCorrect: true },
+          { imageUrl: "/gallery/letter-b.svg", promptEn: "B", promptMs: "B" },
+        ],
+      },
+    ],
+  },
+  {
+    titleEn: "My Family",
+    titleMs: "Keluarga Saya",
+    engineType: "PAIRING",
+    groups: [
+      {
+        promptEn: "mother",
+        promptMs: "emak",
+        imageUrl: "/gallery/mother.svg",
+        options: [
+          { imageUrl: "/gallery/father.svg", promptEn: "father", promptMs: "bapa" },
+          { imageUrl: "/gallery/mother.svg", promptEn: "mother", promptMs: "emak", isCorrect: true },
+          { imageUrl: "/gallery/baby.svg", promptEn: "baby", promptMs: "bayi" },
+        ],
+      },
+      {
+        promptEn: "father",
+        promptMs: "bapa",
+        imageUrl: "/gallery/father.svg",
+        options: [
+          { imageUrl: "/gallery/father.svg", promptEn: "father", promptMs: "bapa", isCorrect: true },
+          { imageUrl: "/gallery/mother.svg", promptEn: "mother", promptMs: "emak" },
+          { imageUrl: "/gallery/baby.svg", promptEn: "baby", promptMs: "bayi" },
+        ],
+      },
+      {
+        promptEn: "baby",
+        promptMs: "bayi",
+        imageUrl: "/gallery/baby.svg",
+        options: [
+          { imageUrl: "/gallery/baby.svg", promptEn: "baby", promptMs: "bayi", isCorrect: true },
+          { imageUrl: "/gallery/mother.svg", promptEn: "mother", promptMs: "emak" },
+          { imageUrl: "/gallery/father.svg", promptEn: "father", promptMs: "bapa" },
+        ],
+      },
+    ],
+  },
+  {
+    titleEn: "Everyday Things",
+    titleMs: "Barang Harian",
+    engineType: "PAIRING",
+    groups: [
+      {
+        promptEn: "cup",
+        promptMs: "cawan",
+        imageUrl: "/gallery/cup.svg",
+        options: [
+          { imageUrl: "/gallery/spoon.svg", promptEn: "spoon", promptMs: "sudu" },
+          { imageUrl: "/gallery/cup.svg", promptEn: "cup", promptMs: "cawan", isCorrect: true },
+          { imageUrl: "/gallery/bag.svg", promptEn: "bag", promptMs: "beg" },
+        ],
+      },
+      {
+        promptEn: "spoon",
+        promptMs: "sudu",
+        imageUrl: "/gallery/spoon.svg",
+        options: [
+          { imageUrl: "/gallery/spoon.svg", promptEn: "spoon", promptMs: "sudu", isCorrect: true },
+          { imageUrl: "/gallery/cup.svg", promptEn: "cup", promptMs: "cawan" },
+          { imageUrl: "/gallery/shoe.svg", promptEn: "shoe", promptMs: "kasut" },
+        ],
+      },
+      {
+        promptEn: "shoe",
+        promptMs: "kasut",
+        imageUrl: "/gallery/shoe.svg",
+        options: [
+          { imageUrl: "/gallery/bag.svg", promptEn: "bag", promptMs: "beg" },
+          { imageUrl: "/gallery/shoe.svg", promptEn: "shoe", promptMs: "kasut", isCorrect: true },
+          { imageUrl: "/gallery/cup.svg", promptEn: "cup", promptMs: "cawan" },
+        ],
+      },
+      {
+        promptEn: "bag",
+        promptMs: "beg",
+        imageUrl: "/gallery/bag.svg",
+        options: [
+          { imageUrl: "/gallery/bag.svg", promptEn: "bag", promptMs: "beg", isCorrect: true },
+          { imageUrl: "/gallery/shoe.svg", promptEn: "shoe", promptMs: "kasut" },
+          { imageUrl: "/gallery/spoon.svg", promptEn: "spoon", promptMs: "sudu" },
+        ],
+      },
+    ],
+  },
+  {
+    titleEn: "Listen and Find",
+    titleMs: "Dengar dan Cari",
+    engineType: "LISTEN_PICK",
+    groups: [
+      {
+        promptEn: "cat",
+        promptMs: "kucing",
+        options: [
+          { imageUrl: "/gallery/dog.svg", promptEn: "dog", promptMs: "anjing" },
+          { imageUrl: "/gallery/cat.svg", promptEn: "cat", promptMs: "kucing", isCorrect: true },
+          { imageUrl: "/gallery/fish.svg", promptEn: "fish", promptMs: "ikan" },
+        ],
+      },
+      {
+        promptEn: "apple",
+        promptMs: "epal",
+        options: [
+          { imageUrl: "/gallery/apple.svg", promptEn: "apple", promptMs: "epal", isCorrect: true },
+          { imageUrl: "/gallery/ball.svg", promptEn: "ball", promptMs: "bola" },
+          { imageUrl: "/gallery/sun.svg", promptEn: "sun", promptMs: "matahari" },
+        ],
+      },
+      {
+        promptEn: "fish",
+        promptMs: "ikan",
+        options: [
+          { imageUrl: "/gallery/cat.svg", promptEn: "cat", promptMs: "kucing" },
+          { imageUrl: "/gallery/dog.svg", promptEn: "dog", promptMs: "anjing" },
+          { imageUrl: "/gallery/fish.svg", promptEn: "fish", promptMs: "ikan", isCorrect: true },
+        ],
+      },
+      {
+        promptEn: "ball",
+        promptMs: "bola",
+        options: [
+          { imageUrl: "/gallery/ball.svg", promptEn: "ball", promptMs: "bola", isCorrect: true },
+          { imageUrl: "/gallery/car.svg", promptEn: "car", promptMs: "kereta" },
+          { imageUrl: "/gallery/star.svg", promptEn: "star", promptMs: "bintang" },
+        ],
+      },
+    ],
+  },
+  {
+    titleEn: "Word Garden",
+    titleMs: "Taman Perkataan",
+    engineType: "LISTEN_PICK",
+    groups: [
+      {
+        promptEn: "flower",
+        promptMs: "bunga",
+        options: [
+          { imageUrl: "/gallery/flower.svg", promptEn: "flower", promptMs: "bunga", isCorrect: true },
+          { imageUrl: "/gallery/sun.svg", promptEn: "sun", promptMs: "matahari" },
+          { imageUrl: "/gallery/star.svg", promptEn: "star", promptMs: "bintang" },
+        ],
+      },
+      {
+        promptEn: "sun",
+        promptMs: "matahari",
+        options: [
+          { imageUrl: "/gallery/star.svg", promptEn: "star", promptMs: "bintang" },
+          { imageUrl: "/gallery/sun.svg", promptEn: "sun", promptMs: "matahari", isCorrect: true },
+          { imageUrl: "/gallery/flower.svg", promptEn: "flower", promptMs: "bunga" },
+        ],
+      },
+      {
+        promptEn: "car",
+        promptMs: "kereta",
+        options: [
+          { imageUrl: "/gallery/ball.svg", promptEn: "ball", promptMs: "bola" },
+          { imageUrl: "/gallery/car.svg", promptEn: "car", promptMs: "kereta", isCorrect: true },
+          { imageUrl: "/gallery/apple.svg", promptEn: "apple", promptMs: "epal" },
+        ],
+      },
+      {
+        promptEn: "star",
+        promptMs: "bintang",
+        options: [
+          { imageUrl: "/gallery/star.svg", promptEn: "star", promptMs: "bintang", isCorrect: true },
+          { imageUrl: "/gallery/flower.svg", promptEn: "flower", promptMs: "bunga" },
+          { imageUrl: "/gallery/ball.svg", promptEn: "ball", promptMs: "bola" },
+        ],
+      },
+    ],
+  },
+  {
+    titleEn: "Count with Me",
+    titleMs: "Mari Mengira",
+    engineType: "COUNTING",
+    groups: [
+      {
+        promptEn: "How many apples?",
+        promptMs: "Berapa banyak epal?",
+        imageUrl: "/gallery/apple.svg",
+        count: 3,
+        options: [
+          { value: "2", isCorrect: false },
+          { value: "3", isCorrect: true },
+          { value: "5" },
+        ],
+      },
+      {
+        promptEn: "How many stars?",
+        promptMs: "Berapa banyak bintang?",
+        imageUrl: "/gallery/star.svg",
+        count: 5,
+        options: [
+          { value: "3" },
+          { value: "4" },
+          { value: "5", isCorrect: true },
+        ],
+      },
+      {
+        promptEn: "How many balls?",
+        promptMs: "Berapa banyak bola?",
+        imageUrl: "/gallery/ball.svg",
+        count: 2,
+        options: [
+          { value: "1" },
+          { value: "2", isCorrect: true },
+          { value: "4" },
+        ],
+      },
+      {
+        promptEn: "How many flowers?",
+        promptMs: "Berapa banyak bunga?",
+        imageUrl: "/gallery/flower.svg",
+        count: 4,
+        options: [
+          { value: "2" },
+          { value: "4", isCorrect: true },
+          { value: "6" },
+        ],
+      },
+    ],
+  },
 ];
+
 
 async function ensureActivity(pack: SeedPack) {
   const existing = await prisma.activity.findFirst({
@@ -133,7 +419,7 @@ async function ensureActivity(pack: SeedPack) {
     data: {
       titleEn: pack.titleEn,
       titleMs: pack.titleMs,
-      engineType: "PAIRING",
+      engineType: pack.engineType,
       source: "PRESET",
       revision: 1,
     },
@@ -150,7 +436,9 @@ async function ensureActivity(pack: SeedPack) {
         order: order++,
         promptEn: group.promptEn,
         promptMs: group.promptMs,
-        imageUrl: group.imageUrl,
+        imageUrl: group.imageUrl ?? null,
+        // Counting prompts carry how many objects to draw (engine contract).
+        answerValue: group.count !== undefined ? String(group.count) : null,
       },
     });
     for (const option of group.options) {
@@ -160,10 +448,10 @@ async function ensureActivity(pack: SeedPack) {
           kind: "OPTION",
           groupId,
           order: order++,
-          promptEn: option.promptEn,
-          promptMs: option.promptMs,
-          imageUrl: option.imageUrl,
-          answerValue: option.promptEn,
+          promptEn: option.promptEn ?? null,
+          promptMs: option.promptMs ?? null,
+          imageUrl: option.imageUrl ?? null,
+          answerValue: option.value ?? option.promptEn ?? null,
           isCorrect: option.isCorrect ?? false,
         },
       });
@@ -220,10 +508,11 @@ async function main() {
     }
   }
 
-  // Preset pairing content + assignments so the student flow is demoable
-  // before teacher-side assignment (T8.1) exists.
+  // Preset content + assignments so the student flow is demoable before
+  // teacher-side assignment (T8.1) exists. Covers all three P0 engines
+  // (pairing, listen-and-pick, counting) with the full P0 content-pack set.
   const activities = [];
-  for (const pack of PAIRING_PACKS) {
+  for (const pack of CONTENT_PACKS) {
     activities.push(await ensureActivity(pack));
   }
 
@@ -250,7 +539,7 @@ async function main() {
   console.log(`  users: ${users} (admin=${admin.email}, teachers=${teacher1.email}, ${teacher2.email})`);
   console.log(`  classes: ${classes} (${sunflower.classCode}, ${rainbow.classCode})`);
   console.log(`  students: ${studentCount}`);
-  console.log(`  activities: ${activities.length} (pairing packs, revision 1)`);
+  console.log(`  activities: ${activities.length} (pairing, listen-pick, counting packs)`);
   console.log(`  assignments: ${assignmentCount}`);
   console.log(`  dev test password for all accounts: ${TEST_PASSWORD}`);
 }
