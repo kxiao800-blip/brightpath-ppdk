@@ -1,0 +1,164 @@
+import { prisma } from "@/lib/db";
+import type { ServiceResult } from "@/lib/services/binding";
+import type { EngineDifficulty } from "@/engines/types";
+
+/**
+ * Teacher assignment flow (T8.1, PRD F7).
+ *
+ * A teacher picks one activity from the library (preset or teacher-created),
+ * marks any number of students and a difficulty level. Assigning the same
+ * activity to the same student twice is idempotent: the existing row is kept
+ * and only the difficulty changes, so star totals (per assignment) never
+ * double count.
+ *
+ * The Neon HTTP driver has no interactive transactions, so the write loop is
+ * find-then-create/update per student. The (activityId, studentId) unique
+ * constraint is the final backstop against concurrent double assignment.
+ */
+
+const MAX_STUDENTS_PER_ASSIGNMENT = 100;
+const MAX_TITLE_LENGTH = 60;
+
+export interface ContentLibraryItem {
+  id: string;
+  titleEn: string;
+  titleMs: string | null;
+  engineType: string;
+  source: string;
+  revision: number;
+  questionCount: number;
+  coverImageUrl: string | null;
+  assignedCount: number;
+}
+
+export interface AssignActivityResult {
+  activityId: string;
+  assignedCount: number;
+  updatedCount: number;
+  difficulty: EngineDifficulty;
+  students: Array<{ studentId: string; assignmentId: string; created: boolean }>;
+}
+
+/** The library teachers choose from: everything not soft-deleted (T8.4). */
+export async function listContentLibrary(): Promise<
+  ServiceResult<ContentLibraryItem[]>
+> {
+  const activities = await prisma.activity.findMany({
+    where: { deletedAt: null },
+    orderBy: [{ source: "asc" }, { createdAt: "asc" }],
+    select: {
+      id: true,
+      titleEn: true,
+      titleMs: true,
+      engineType: true,
+      source: true,
+      revision: true,
+      items: {
+        orderBy: [{ groupId: "asc" }, { order: "asc" }],
+        select: { kind: true, imageUrl: true },
+      },
+      assignments: { select: { id: true } },
+    },
+  });
+
+  return {
+    ok: true,
+    data: activities.map((activity) => ({
+      id: activity.id,
+      titleEn: activity.titleEn.slice(0, MAX_TITLE_LENGTH),
+      titleMs: activity.titleMs,
+      engineType: activity.engineType,
+      source: activity.source,
+      revision: activity.revision,
+      questionCount: activity.items.filter((item) => item.kind === "PROMPT").length,
+      coverImageUrl:
+        activity.items.find((item) => item.kind === "PROMPT" && item.imageUrl)
+          ?.imageUrl ?? null,
+      assignedCount: activity.assignments.length,
+    })),
+  };
+}
+
+/**
+ * Assign one activity to many students (T8.1 acceptance: the card appears on
+ * the child's device as soon as it goes online; offline devices see it after
+ * their next sync).
+ */
+export async function assignActivity(
+  input: {
+    activityId?: string;
+    studentIds?: string[];
+    difficulty?: string;
+  },
+  assignedById?: string,
+): Promise<ServiceResult<AssignActivityResult>> {
+  const activityId = input.activityId?.trim();
+  if (!activityId) {
+    return { ok: false, status: 400, error: "activityId is required" };
+  }
+
+  const difficulty = input.difficulty === "EASY" ? "EASY" : input.difficulty === "NORMAL" ? "NORMAL" : null;
+  if (!difficulty) {
+    return { ok: false, status: 400, error: "difficulty must be EASY or NORMAL" };
+  }
+
+  const studentIds = [...new Set((input.studentIds ?? []).map((id) => id?.trim()).filter(Boolean))];
+  if (studentIds.length === 0) {
+    return { ok: false, status: 400, error: "Select at least one student" };
+  }
+  if (studentIds.length > MAX_STUDENTS_PER_ASSIGNMENT) {
+    return {
+      ok: false,
+      status: 400,
+      error: `At most ${MAX_STUDENTS_PER_ASSIGNMENT} students per assignment`,
+    };
+  }
+
+  const activity = await prisma.activity.findFirst({
+    where: { id: activityId, deletedAt: null },
+    select: { id: true },
+  });
+  if (!activity) {
+    return { ok: false, status: 404, error: "Activity not found" };
+  }
+
+  const students = await prisma.student.findMany({
+    where: { id: { in: studentIds }, deletedAt: null },
+    select: { id: true },
+  });
+  if (students.length !== studentIds.length) {
+    return { ok: false, status: 404, error: "One or more students were not found" };
+  }
+
+  const rows: AssignActivityResult["students"] = [];
+  for (const studentId of studentIds) {
+    const existing = await prisma.assignment.findFirst({
+      where: { activityId, studentId },
+      select: { id: true },
+    });
+    if (existing) {
+      await prisma.assignment.update({
+        where: { id: existing.id },
+        data: { difficulty },
+      });
+      rows.push({ studentId, assignmentId: existing.id, created: false });
+    } else {
+      const created = await prisma.assignment.create({
+        data: { activityId, studentId, difficulty, assignedById },
+        select: { id: true },
+      });
+      rows.push({ studentId, assignmentId: created.id, created: true });
+    }
+  }
+
+  return {
+    ok: true,
+    data: {
+      activityId,
+      difficulty,
+      assignedCount: rows.filter((row) => row.created).length,
+      updatedCount: rows.filter((row) => !row.created).length,
+      students: rows,
+    },
+  };
+}

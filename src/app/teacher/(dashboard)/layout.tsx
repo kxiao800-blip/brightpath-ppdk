@@ -74,6 +74,18 @@ export default function TeacherDashboardLayout({
             <Link href="/teacher/classes" className="text-sky-100 transition hover:text-white">
               Classes
             </Link>
+            <Link
+              href="/teacher/assignments"
+              className="text-sky-100 transition hover:text-white"
+            >
+              Assign
+            </Link>
+            <Link href="/teacher/reports" className="text-sky-100 transition hover:text-white">
+              Reports
+            </Link>
+            <Link href="/teacher/content" className="text-sky-100 transition hover:text-white">
+              Content
+            </Link>
             {staff.user.role === "admin" && (
               <Link
                 href="/teacher/teachers"
