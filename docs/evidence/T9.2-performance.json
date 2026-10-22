@@ -1,0 +1,39 @@
+{
+  "capturedAt": "2026-10-22T20:51:00+08:00",
+  "method": "T9.2 Performance API sampler (public/evidence/tap-latency-sampler.js) driven by public/evidence/perf-runner.html; real production build served by `npm start` on localhost:3000",
+  "environment": {
+    "device": "Desktop PC (Windows, x64)",
+    "browser": "Chrome 142 (Electron 39, TraeCN 1.107.1)",
+    "app": "Next.js production build",
+    "budgetMs": 100
+  },
+  "runs": [
+    {
+      "scenario": "pairing",
+      "activity": "Find the Same Picture",
+      "assignmentId": "cmvk017xb0006y5kobifo73yj",
+      "targetTaps": 50,
+      "gapMs": 1000
+    },
+    {
+      "scenario": "counting",
+      "activity": "Count with Me",
+      "assignmentId": "cmvk017y80008y5ko4plrntka",
+      "targetTaps": 50,
+      "gapMs": 1000
+    }
+  ],
+  "verdict": true,
+  "table": [
+    {
+      "scenario": "pairing",
+      "visual": { "n": 50, "min": 0.7, "p50": 3.2, "p95": 16.2, "max": 16.6, "mean": 7 },
+      "audio": { "n": 50, "min": 19.27, "p50": 57.97, "p95": 58.97, "max": 59.17, "mean": 57.24 }
+    },
+    {
+      "scenario": "counting",
+      "visual": { "n": 50, "min": 0.9, "p50": 4.7, "p95": 16.2, "max": 17, "mean": 8.54 },
+      "audio": { "n": 50, "min": 20.57, "p50": 55.27, "p95": 56.07, "max": 56.47, "mean": 54.75 }
+    }
+  ]
+}

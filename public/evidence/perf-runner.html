@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>BrightPath tap latency sampler (T9.2)</title>
+    <style>
+      body {
+        margin: 0;
+        padding: 16px;
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        background: #0f172a;
+        color: #e2e8f0;
+      }
+      h1 {
+        font-size: 16px;
+        margin: 0 0 8px;
+      }
+      #status {
+        font-size: 14px;
+        color: #7dd3fc;
+        margin-bottom: 12px;
+      }
+      #output {
+        font-size: 11px;
+        line-height: 1.4;
+        background: #1e293b;
+        padding: 12px;
+        border-radius: 8px;
+        max-height: 42vh;
+        overflow: auto;
+        white-space: pre-wrap;
+      }
+      #player {
+        margin-top: 16px;
+        width: 100%;
+        height: 48vh;
+        border: 2px solid #334155;
+        border-radius: 8px;
+        background: #fff;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>T9.2 tap latency sampler — tap → painted feedback / audio</h1>
+    <p id="status">Starting…</p>
+    <pre id="output"></pre>
+    <iframe id="player" title="activity player under measurement"></iframe>
+
+    <script>
+      /**
+       * Static harness: embeds the real activity player, injects the sampler
+       * and records `target` taps, then prints the metric table as JSON.
+       *
+       * URL shape (desktop or tablet):
+       *   /evidence/perf-runner.html?assignment=<id>&token=<student JWT>
+       *     &scenario=pairing&target=50&gap=1000&name=Perf%20Kid&avatar=cat
+       *
+       * The student JWT is written to sessionStorage for this origin only.
+       */
+      (() => {
+        const params = new URLSearchParams(location.search);
+        const assignment = params.get("assignment");
+        const token = params.get("token");
+        const scenario = params.get("scenario") || "tap";
+        const target = Number(params.get("target") || 50);
+        const gap = Number(params.get("gap") || 1000);
+
+        const status = document.getElementById("status");
+        const output = document.getElementById("output");
+        const frame = document.getElementById("player");
+
+        const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+        function setStatus(text) {
+          status.textContent = text;
+          window.__perfStatus = text;
+        }
+
+        function finish(payload) {
+          window.__perfResult = payload;
+          render(payload);
+          document.title = "PERF-DONE";
+        }
+
+        function render(payload) {
+          // Compact, readable table for screenshots; the full payload
+          // (including per-tap samples) stays on window.__perfResult.
+          output.textContent = JSON.stringify(
+            {
+              run: params.get("run") || "1",
+              scenario,
+              status: window.__perfStatus,
+              verdict: payload.verdict,
+              samples: Array.isArray(payload.samples)
+                ? payload.samples.length
+                : payload.samples,
+              table: payload.table,
+            },
+            null,
+            2,
+          );
+        }
+
+        if (!assignment || !token) {
+          setStatus("Missing ?assignment= or ?token= — see the comment in this file.");
+          finish({ error: "missing parameters" });
+          return;
+        }
+
+        sessionStorage.setItem(
+          "brightpath.student_session",
+          JSON.stringify({
+            token,
+            expiresAt: Date.now() + 12 * 60 * 60 * 1000,
+            student: {
+              displayName: params.get("name") || "Perf Kid",
+              avatar: params.get("avatar") || "cat",
+            },
+          }),
+        );
+
+        frame.onload = async () => {
+          try {
+            setStatus("Injecting the sampler…");
+            const code = await (
+              await fetch(`/evidence/tap-latency-sampler.js?v=${Date.now()}`)
+            ).text();
+            frame.contentWindow.eval(code);
+
+            setStatus("Waiting for the activity to render…");
+            const win = frame.contentWindow;
+            for (let attempt = 0; attempt < 120; attempt++) {
+              if (
+                win.document.querySelector("section.grid button") ||
+                win.document.querySelector('[role="dialog"]')
+              ) {
+                break;
+              }
+              await sleep(250);
+            }
+            if (!win.document.querySelector("section.grid button")) {
+              setStatus("The activity did not load inside the harness.");
+              finish({ error: "activity not ready" });
+              return;
+            }
+
+            for (let done = 0; done < target; done += 10) {
+              const batch = Math.min(10, target - done);
+              setStatus(`Sampling ${done + 1}–${done + batch} of ${target} taps…`);
+              await win.__tapSampler.run({ target: batch, scenario, gap });
+              render(win.__tapSampler.summary());
+            }
+
+            const summary = win.__tapSampler.summary();
+            setStatus(
+              summary.verdict
+                ? `Done: ${target} samples, P95 under 100 ms.`
+                : `Done: ${target} samples, but P95 is above the 100 ms budget.`,
+            );
+            finish(summary);
+          } catch (error) {
+            setStatus(`Sampler failed: ${String(error)}`);
+            finish({ error: String(error) });
+          }
+        };
+
+        frame.src = `/home/activities/${encodeURIComponent(assignment)}`;
+      })();
+    </script>
+  </body>
+</html>
