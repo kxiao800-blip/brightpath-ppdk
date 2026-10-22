@@ -1,0 +1,32 @@
+import type { Metadata, Viewport } from "next";
+import ServiceWorkerRegister from "./components/ServiceWorkerRegister";
+import "./globals.css";
+
+export const metadata: Metadata = {
+  title: "BrightPath PPDK",
+  description:
+    "Accessible digital learning platform for special needs children at PPDK USM",
+  manifest: "/manifest.webmanifest",
+  applicationName: "BrightPath PPDK",
+};
+
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  maximumScale: 1,
+  userScalable: false,
+  themeColor: "#2563eb",
+};
+
+export default function RootLayout({
+  children,
+}: Readonly<{ children: React.ReactNode }>) {
+  return (
+    <html lang="en">
+      <body className="antialiased bg-slate-50 text-slate-900">
+        <ServiceWorkerRegister />
+        {children}
+      </body>
+    </html>
+  );
+}

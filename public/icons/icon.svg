@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- BrightPath PPDK placeholder app icon (self-drawn, no external source).
+       Proper icon set arrives with task T1.4. -->
+  <rect width="512" height="512" rx="96" fill="#2563eb"/>
+  <path d="M256 96l47 141 141 47-141 47-47 141-47-141-141-47 141-47z" fill="#fde047"/>
+</svg>

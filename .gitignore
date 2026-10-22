@@ -23,6 +23,7 @@ test-results/
 *.log
 .DS_Store
 Thumbs.db
+tsconfig.tsbuildinfo
 
 # local databases
 *.db
