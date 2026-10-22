@@ -1,0 +1,29 @@
+# dependencies
+node_modules/
+
+# next.js build output
+.next/
+out/
+build/
+
+# environment & secrets (never commit)
+.env
+.env.*
+!.env.example
+
+# extracted artifacts (intermediate, not part of deliverable)
+_temp_extracted/
+
+# testing
+coverage/
+playwright-report/
+test-results/
+
+# misc
+*.log
+.DS_Store
+Thumbs.db
+
+# local databases
+*.db
+*.sqlite
