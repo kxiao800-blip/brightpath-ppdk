@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+﻿import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createHash } from "node:crypto";
 import "../helpers/load-env";
@@ -10,69 +10,85 @@ import {
 } from "@/lib/services/binding";
 
 /**
- * M3 integration tests against the real Neon database (fictional seed data):
+ * M3 integration tests against the real Neon database:
  * binding flow T3.2, second-instance rejection T3.6, and session
  * resolution T3.3 including the unbind-invalidation acceptance case.
  *
- * Uses seeded Sunflower Class (SUN2026) with students Adi/Maya and teacher
- * farah@brightpath.test (dev password Test1234!). Every test cleans up the
- * DeviceBinding rows it creates.
+ * The class and students are created for this suite and removed afterwards.
+ * They must NOT reuse the seeded classes: clearing bindings for seeded
+ * students wiped real demo tablets (and any queued offline run) whenever the
+ * full suite ran against the shared database.
  */
 
-const SUN_CODE = "SUN2026";
-const RAIN_CODE = "RAIN2026";
+const TEST_CODE = `BND${Date.now().toString(36).slice(-3).toUpperCase()}`;
+const OTHER_CODE = `OTH${Date.now().toString(36).slice(-3).toUpperCase()}`;
 const TEACHER_OK = { email: "farah@brightpath.test", password: "Test1234!" };
 
 function hash(token: string): string {
   return createHash("sha256").update(token).digest("hex");
 }
 
+let classId = "";
+let otherClassId = "";
 let adiId = "";
 let mayaId = "";
 let raviId = "";
+const studentIds: string[] = [];
 
 beforeAll(async () => {
-  const sun = await prisma.class.findUnique({ where: { classCode: SUN_CODE } });
-  const rain = await prisma.class.findUnique({ where: { classCode: RAIN_CODE } });
-  if (!sun || !rain) {
-    throw new Error("Seed data missing - run `npm run db:seed` first");
+  const klass = await prisma.class.create({
+    data: { name: "Binding Test Class", classCode: TEST_CODE },
+  });
+  classId = klass.id;
+  for (const [name, avatar] of [
+    ["Bind Kid A", "cat"],
+    ["Bind Kid B", "koala"],
+    ["Bind Kid C", "fox"],
+    ["Bind Kid D", "owl"],
+  ] as const) {
+    const student = await prisma.student.create({
+      data: { displayName: name, avatar, classId },
+    });
+    studentIds.push(student.id);
+    if (name === "Bind Kid A") adiId = student.id;
+    if (name === "Bind Kid B") mayaId = student.id;
   }
-  const adi = await prisma.student.findFirstOrThrow({
-    where: { displayName: "Adi", classId: sun.id },
+
+  const other = await prisma.class.create({
+    data: { name: "Binding Other Class", classCode: OTHER_CODE },
   });
-  adiId = adi.id;
-  const maya = await prisma.student.findFirstOrThrow({
-    where: { displayName: "Maya", classId: sun.id },
+  otherClassId = other.id;
+  const stranger = await prisma.student.create({
+    data: { displayName: "Bind Kid Z", avatar: "lion", classId: other.id },
   });
-  const ravi = await prisma.student.findFirstOrThrow({
-    where: { displayName: "Ravi", classId: rain.id },
-  });
-  mayaId = maya.id;
-  raviId = ravi.id;
+  raviId = stranger.id;
+  studentIds.push(stranger.id);
 });
 
 beforeEach(async () => {
-  // Clean any bindings left over by previous runs for the students we touch.
+  // Clean only bindings owned by this suite's students.
   await prisma.deviceBinding.deleteMany({
-    where: { studentId: { in: [adiId, mayaId, raviId] } },
+    where: { studentId: { in: studentIds } },
   });
 });
 
 afterAll(async () => {
   await prisma.deviceBinding.deleteMany({
-    where: { studentId: { in: [adiId, mayaId, raviId] } },
+    where: { studentId: { in: studentIds } },
   });
+  await prisma.student.deleteMany({ where: { id: { in: studentIds } } });
+  await prisma.class.deleteMany({ where: { id: { in: [classId, otherClassId] } } });
   await prisma.$disconnect();
 });
 
 describe("T3.2 step 1: class code -> avatar wall", () => {
   it("returns the student list for a valid class code (case-insensitive)", async () => {
-    const result = await listClassStudents("sun2026");
+    const result = await listClassStudents(TEST_CODE.toLowerCase());
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    expect(result.data.className).toBe("Sunflower Class");
+    expect(result.data.className).toBe("Binding Test Class");
     expect(result.data.students.length).toBe(4);
-    const adi = result.data.students.find((s) => s.displayName === "Adi");
+    const adi = result.data.students.find((s) => s.displayName === "Bind Kid A");
     expect(adi).toBeDefined();
     expect(adi?.avatar).toBe("cat");
     expect(adi?.bound).toBe(false);
@@ -96,7 +112,7 @@ describe("T3.2 step 2: teacher-confirmed binding", () => {
   it("binds a student after valid teacher verification and stores only the token hash", async () => {
     const token = randomUUID();
     const result = await confirmBinding({
-      classCode: SUN_CODE,
+      classCode: TEST_CODE,
       studentId: adiId,
       tokenHash: hash(token),
       teacherEmail: TEACHER_OK.email,
@@ -105,7 +121,7 @@ describe("T3.2 step 2: teacher-confirmed binding", () => {
 
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    expect(result.data.student).toEqual({ displayName: "Adi", avatar: "cat" });
+    expect(result.data.student).toEqual({ displayName: "Bind Kid A", avatar: "cat" });
 
     // DB row: ACTIVE with the hashed token (never the raw token).
     const binding = await prisma.deviceBinding.findUnique({
@@ -127,7 +143,7 @@ describe("T3.2 step 2: teacher-confirmed binding", () => {
 
   it("rejects wrong teacher password with 401 and creates no binding", async () => {
     const result = await confirmBinding({
-      classCode: SUN_CODE,
+      classCode: TEST_CODE,
       studentId: mayaId,
       tokenHash: hash(randomUUID()),
       teacherEmail: TEACHER_OK.email,
@@ -155,7 +171,7 @@ describe("T3.2 step 2: teacher-confirmed binding", () => {
 
   it("rejects a student from another class with 404 (cross-class guard)", async () => {
     const result = await confirmBinding({
-      classCode: SUN_CODE, // Adi is in SUN, but we request Ravi (RAIN)
+      classCode: TEST_CODE, // this student is in OTHER_CODE's class, not TEST_CODE
       studentId: raviId,
       tokenHash: hash(randomUUID()),
       teacherEmail: TEACHER_OK.email,
@@ -169,7 +185,7 @@ describe("T3.2 step 2: teacher-confirmed binding", () => {
 describe("T3.6: second-instance rejection", () => {
   it("rejects a second device binding the same student with 409 and teacher-contact wording", async () => {
     const first = await confirmBinding({
-      classCode: SUN_CODE,
+      classCode: TEST_CODE,
       studentId: adiId,
       tokenHash: hash(randomUUID()),
       teacherEmail: TEACHER_OK.email,
@@ -178,7 +194,7 @@ describe("T3.6: second-instance rejection", () => {
     expect(first.ok).toBe(true);
 
     const second = await confirmBinding({
-      classCode: SUN_CODE,
+      classCode: TEST_CODE,
       studentId: adiId,
       tokenHash: hash(randomUUID()), // different device
       teacherEmail: TEACHER_OK.email,
@@ -194,7 +210,7 @@ describe("T3.6: second-instance rejection", () => {
   it("rejects the same device binding a second student while active (409)", async () => {
     const deviceToken = randomUUID();
     const first = await confirmBinding({
-      classCode: SUN_CODE,
+      classCode: TEST_CODE,
       studentId: adiId,
       tokenHash: hash(deviceToken),
       teacherEmail: TEACHER_OK.email,
@@ -203,7 +219,7 @@ describe("T3.6: second-instance rejection", () => {
     expect(first.ok).toBe(true);
 
     const second = await confirmBinding({
-      classCode: SUN_CODE,
+      classCode: TEST_CODE,
       studentId: mayaId,
       tokenHash: hash(deviceToken), // same device, another student
       teacherEmail: TEACHER_OK.email,
@@ -218,7 +234,7 @@ describe("T3.3: session resolution and unbind invalidation", () => {
   it("resolves an active binding to student identity and updates lastSeenAt", async () => {
     const token = randomUUID();
     await confirmBinding({
-      classCode: SUN_CODE,
+      classCode: TEST_CODE,
       studentId: adiId,
       tokenHash: hash(token),
       teacherEmail: TEACHER_OK.email,
@@ -229,7 +245,7 @@ describe("T3.3: session resolution and unbind invalidation", () => {
     expect(resolved.ok).toBe(true);
     if (!resolved.ok) return;
     expect(resolved.data.studentId).toBe(adiId);
-    expect(resolved.data.student).toEqual({ displayName: "Adi", avatar: "cat" });
+    expect(resolved.data.student).toEqual({ displayName: "Bind Kid A", avatar: "cat" });
 
     const binding = await prisma.deviceBinding.findUnique({
       where: { tokenHash: hash(token) },
@@ -245,7 +261,7 @@ describe("T3.3: session resolution and unbind invalidation", () => {
   it("returns 401 after unbind — old token is invalidated server-side immediately", async () => {
     const token = randomUUID();
     await confirmBinding({
-      classCode: SUN_CODE,
+      classCode: TEST_CODE,
       studentId: adiId,
       tokenHash: hash(token),
       teacherEmail: TEACHER_OK.email,
@@ -269,7 +285,7 @@ describe("T3.3: session resolution and unbind invalidation", () => {
   it("allows the same device token to rebind after unbind (row reuse)", async () => {
     const token = randomUUID();
     await confirmBinding({
-      classCode: SUN_CODE,
+      classCode: TEST_CODE,
       studentId: adiId,
       tokenHash: hash(token),
       teacherEmail: TEACHER_OK.email,
@@ -281,7 +297,7 @@ describe("T3.3: session resolution and unbind invalidation", () => {
     });
 
     const rebind = await confirmBinding({
-      classCode: SUN_CODE,
+      classCode: TEST_CODE,
       studentId: mayaId, // may rebind to a different student on same device
       tokenHash: hash(token),
       teacherEmail: TEACHER_OK.email,
