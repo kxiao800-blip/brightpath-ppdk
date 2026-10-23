@@ -1,5 +1,16 @@
 # BrightPath: GitHub, Vercel and picture uploads
 
+Verified on 2026-10-23:
+
+- Production: https://brightpath-ppdk.vercel.app
+- Private repository: https://github.com/kxiao800-blip/brightpath-ppdk
+- Vercel Hobby project: `xk9/brightpath-ppdk`, GitHub integration on `main`
+- Public Blob store: `brightpath-images`, connected to all three environments
+- All 234 tests, TypeScript, lint and production build passed
+- Live upload, byte-for-byte download, lesson persistence and student assignment passed
+
+Acceptance details: `docs/evidence/T1.6-deployment-and-T10.2-uploads.md`.
+
 Use a **personal private GitHub repository** and a **Vercel Hobby** project.
 Hobby cannot connect to a private repository owned by a GitHub organization.
 GitHub CLI browser authorization replaces the need to copy a PAT into chat.

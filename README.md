@@ -80,7 +80,7 @@ Cinta).
 ```bash
 npm run typecheck
 npm run lint
-npm test                  # 218 tests across 25 files (unit + live-DB integration)
+npm test                  # 234 tests across 26 files (unit + live-DB integration)
 npm run build
 ```
 
@@ -88,6 +88,10 @@ The integration suites talk to the real database and clean up after themselves.
 `tests/helpers/load-env.ts` loads `.env` for Vitest.
 
 ## Deploy
+
+- Live: https://brightpath-ppdk.vercel.app
+- Private repository: https://github.com/kxiao800-blip/brightpath-ppdk
+- Vercel project: `xk9/brightpath-ppdk` (Hobby), connected to the `main` branch.
 
 The app is a standard Next.js deployment and is designed for Vercel's free
 tier. Set `DATABASE_URL`, `DIRECT_URL` and `JWT_SECRET` in the project

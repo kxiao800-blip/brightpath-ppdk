@@ -1,7 +1,7 @@
 # BrightPath PPDK 交接文档
 
 > 用途：给接手本项目的新 AI 会话/新开发者提供完整上下文。
-> 最后更新：2026-10-23 · 对应提交 `9c78be7` · 飞书进展文档 revision 20
+> 最后更新：2026-10-23 · 上传与部署代码提交 `c54fcfa` · 飞书进展文档 revision 20（未在本会话修改）
 
 ---
 
@@ -26,9 +26,11 @@ BrightPath PPDK 是 PPDK USM（马来西亚特殊教育学校）的辅助学习�
 
 ## 2. 当前状态（2026-10-23）
 
-- 最新提交：`9c78be7 fix(tests): isolate binding suite from seeded classes`
-- 工作区干净，无未提交改动。
-- 自动化测试：**25 个测试文件 / 218 个用例全部通过**；`typecheck`、`lint`、`build` 全绿。
+- 上传与部署代码：`c54fcfa feat: add authenticated picture uploads and prepare Vercel deployment`。
+- 用户原有 `docs/IMAGE-PROMPTS.md` 未跟踪文件保留，未混入本次提交。
+- 自动化测试：**26 个测试文件 / 234 个用例全部通过**；`typecheck`、`lint`、`build` 全绿。
+- 线上地址：https://brightpath-ppdk.vercel.app；GitHub 私有仓库：https://github.com/kxiao800-blip/brightpath-ppdk。
+- Vercel Hobby：`xk9/brightpath-ppdk`；`main` 已关联 GitHub 自动部署。
 - 功能开发：M1–M10 全部完成（含 P1 拼图引擎），M11 交付项部分完成。
 - 飞书进展已连续更新 10 期（revision 20）。
 - 数据库已重新 seed，当前只有 Sunflower Class（SUN2026）与 Rainbow Class（RAIN2026）两个班级；Adi 有两条已验收成绩（Puzzle Time 18/18、Count with Me 4/4，均 `syncedFrom=OFFLINE_SYNC`，两项最好成绩均 3 星）。
@@ -41,10 +43,10 @@ BrightPath PPDK 是 PPDK USM（马来西亚特殊教育学校）的辅助学习�
 | T11.2 提交说明 | 部分完成 | README 与凭据扫描已完成；1–2 页提交说明（分工/仓库/部署 URL）待写 |
 | T9.1 离线测试证据 | 部分完成 | 桌面浏览器冷启动 + 补传已实测；要求 ×10 轮、Android/iPad 真机屏录未做 |
 | T9.2 性能采样 | 部分完成 | 桌面 P95 数据已归档；真机采样未做 |
-| T1.1 GitHub 私有仓库 | 部分完成 | 缺 GitHub PAT |
-| T1.6 部署 | 受阻 | 缺 Vercel 账号与 GitHub 远程仓库 |
-| T10.2 图片上传（Vercel Blob） | 受阻 | 缺 Vercel Blob 令牌 |
-| T11.1 演示视频 | 受阻 | 需真实平板配合录制，且依赖部署地址 |
+| T1.1 GitHub 私有仓库 | 完成 | 用户选择个人私有仓库以配合免费部署；GitHub CLI 已授权、代码已推送 |
+| T1.6 部署 | 完成 | Vercel Hobby HTTPS 已上线，main 已关联 Git 自动部署 |
+| T10.2 图片上传（Vercel Blob） | 完成 | Blob 已连接；上传、保存、分配与学生端读取通过线上验收 |
+| T11.1 演示视频 | 受阻 | 部署地址已具备，仍需真实平板配合录制 |
 
 **不依赖凭据的下一步建议**：补 T1.4（图库补到 56+、写 ATTRIBUTION.md），再写 T11.2 提交说明骨架。
 
@@ -138,7 +140,7 @@ JWT：学生会话 12h（role=student，含 studentId+bindingId）；教师 8h�
 ```powershell
 npm.cmd run dev          # 开发
 npm.cmd run build ; npm.cmd start   # 生产构建与启动
-npm.cmd test             # 全量 218 例
+npm.cmd test             # 全量 234 例
 npm.cmd run typecheck
 npm.cmd run lint
 npm.cmd run db:setup     # 应用迁移（幂等）
@@ -181,13 +183,13 @@ npx.cmd vitest run tests/integration/binding.test.ts   # 单套
 
 ---
 
-## 9. 需要用户提供（仅这三类）
+## 9. 外部凭据与设备状态
 
-1. **GitHub PAT** —— 建 Organization 私有仓库、推送代码。
-2. **Vercel 账号 / Blob token** —— 部署（T1.6）与图片上传（T10.2）。
-3. **真实平板** —— T11.1 演示视频、T9.1/T9.2 真机证据。
+1. **GitHub 已解除阻塞**：GitHub CLI 浏览器授权，无需再索要 PAT。账号 `kxiao800-blip`；个人私有仓库 `brightpath-ppdk`。
+2. **Vercel / Blob 已解除阻塞**：Hobby 团队 `xk9`；项目 `brightpath-ppdk`；公开教学图片存储 `brightpath-images`。数据库连接和独立生产 JWT 均为服务端 Secret；Blob 令牌位于 Vercel 环境变量与本机被忽略的 `.env.local`，不要打印或提交。
+3. **仍需真实平板**：T11.1 演示视频、T9.1/T9.2 真机证据。
 
-拿到任一项即可继续对应任务；其余代码侧工作可自主推进。
+部署与上传验收见 `docs/DEPLOYMENT.md` 和 `docs/evidence/T1.6-deployment-and-T10.2-uploads.md`。没有重新 seed 现有 Neon 数据库，也没有修改本地 `.env` 的 JWT 密钥。
 
 ---
 
@@ -196,5 +198,5 @@ npx.cmd vitest run tests/integration/binding.test.ts   # 单套
 先读本文件 + `README.md` + `docs/PRD-BrightPath-PPDK-v3.md`（开发基线）+ `docs/DEV-TASKS-BrightPath-PPDK.md`。然后：
 
 1. `git log --oneline -5` 确认仍在 `9c78be7` 之后、工作区干净。
-2. `npm.cmd test` 确认 218 例仍全绿（数据库为共享 Neon，测试会读写真实库，务必遵守第 8 节第 1 条）。
+2. `npm.cmd test` 确认 234 例仍全绿（数据库为共享 Neon，测试会读写真实库，务必遵守第 8 节第 1 条）。
 3. 从「剩余任务」表中选不依赖凭据的一项（建议 T1.4），按「测试 → 验收 → 提交 → 飞书追加」流程推进。
