@@ -3,6 +3,7 @@ node_modules/
 
 # next.js build output
 .next/
+.vercel/
 out/
 build/
 
@@ -31,3 +32,5 @@ tsconfig.tsbuildinfo
 # local databases
 *.db
 *.sqlite
+.vercel
+.env*

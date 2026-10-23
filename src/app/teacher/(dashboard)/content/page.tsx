@@ -6,7 +6,7 @@ import {
   getStaffSession,
   type StaffSession,
 } from "@/lib/staff-session";
-import { GALLERY_IMAGES } from "@/lib/gallery";
+import PicturePicker from "./picture-picker";
 
 /**
  * Teacher content CRUD (T8.4, PRD F10 P0).
@@ -88,6 +88,7 @@ export default function ContentPage() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [uploading, setUploading] = useState(false);
 
   const [editingId, setEditingId] = useState<string | null>(null); // null = closed
   const [isNew, setIsNew] = useState(false);
@@ -361,13 +362,14 @@ export default function ContentPage() {
         <div>
           <h1 className="text-2xl font-bold text-slate-800">Activity content</h1>
           <p className="text-sm text-slate-600">
-            Preset packs plus your own questions. Pictures come from the built-in
-            library only.
+            Preset packs plus your own questions. Choose a library picture or
+            upload a picture for your activity.
           </p>
         </div>
         <button
           type="button"
           onClick={startNew}
+          disabled={busy || uploading}
           className="min-h-12 rounded-xl bg-sky-700 px-5 text-sm font-bold text-white transition active:scale-95"
         >
           + New activity
@@ -386,7 +388,7 @@ export default function ContentPage() {
       )}
 
       {editingId && (
-        <div className="flex flex-col gap-5 rounded-3xl bg-white p-6 shadow">
+        <fieldset disabled={busy || uploading} className="flex min-w-0 flex-col gap-5 rounded-3xl bg-white p-6 shadow">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-lg font-bold text-slate-700">
               {isNew ? "New activity" : `Edit activity (v${editingRevision ?? "?"})`}
@@ -487,26 +489,13 @@ export default function ContentPage() {
                 </label>
 
                 {engineType !== "LISTEN_PICK" && (
-                  <label className="flex flex-col gap-1 text-xs font-semibold text-slate-600">
-                    {engineType === "COUNTING"
-                      ? "Picture to count"
-                      : engineType === "PUZZLE"
-                        ? "Picture to assemble"
-                        : "Target picture"}
-                    <select
-                      value={group.imageUrl}
-                      onChange={(event) =>
-                        updateGroup(groupIndex, { imageUrl: event.target.value })
-                      }
-                      className="min-h-12 rounded-xl border-2 border-slate-300 bg-white px-3 font-normal"
-                    >
-                      {GALLERY_IMAGES.map((image) => (
-                        <option key={image.url} value={image.url}>
-                          {image.label}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
+                  <PicturePicker
+                    label={engineType === "COUNTING" ? "Picture to count" : engineType === "PUZZLE" ? "Picture to assemble" : "Target picture"}
+                    value={group.imageUrl}
+                    token={staff.token}
+                    onChange={(imageUrl) => updateGroup(groupIndex, { imageUrl })}
+                    onBusyChange={setUploading}
+                  />
                 )}
 
                 {engineType === "COUNTING" && (
@@ -581,22 +570,13 @@ export default function ContentPage() {
                       </select>
                     ) : (
                       <>
-                        <select
+                        <PicturePicker
+                          label={`Answer ${optionIndex + 1} picture`}
                           value={option.imageUrl}
-                          onChange={(event) =>
-                            updateOption(groupIndex, optionIndex, {
-                              imageUrl: event.target.value,
-                            })
-                          }
-                          aria-label={`Answer ${optionIndex + 1} picture`}
-                          className="min-h-11 rounded-lg border-2 border-slate-300 px-2 text-sm"
-                        >
-                          {GALLERY_IMAGES.map((image) => (
-                            <option key={image.url} value={image.url}>
-                              {image.label}
-                            </option>
-                          ))}
-                        </select>
+                          token={staff.token}
+                          onChange={(imageUrl) => updateOption(groupIndex, optionIndex, { imageUrl })}
+                          onBusyChange={setUploading}
+                        />
                         {/* eslint-disable-next-line @next/next/no-img-element */}
                         <img
                           src={option.imageUrl}
@@ -655,14 +635,14 @@ export default function ContentPage() {
             )}
             <button
               type="button"
-              disabled={busy}
+              disabled={busy || uploading}
               onClick={save}
               className="min-h-12 flex-1 rounded-xl bg-emerald-600 px-5 text-sm font-bold text-white transition active:scale-95 disabled:opacity-40"
             >
               {busy ? "Saving…" : isNew ? "Create activity" : "Save changes"}
             </button>
           </div>
-        </div>
+        </fieldset>
       )}
 
       <div className="grid gap-3 sm:grid-cols-2">
@@ -705,6 +685,7 @@ export default function ContentPage() {
               <button
                 type="button"
                 onClick={() => void startEdit(item.id)}
+                disabled={busy || uploading}
                 className="min-h-11 flex-1 rounded-xl bg-slate-200 text-sm font-bold text-slate-700"
               >
                 Edit
@@ -712,6 +693,7 @@ export default function ContentPage() {
               <button
                 type="button"
                 onClick={() => void remove(item)}
+                disabled={busy || uploading}
                 className="min-h-11 flex-1 rounded-xl bg-rose-100 text-sm font-bold text-rose-700"
               >
                 Delete

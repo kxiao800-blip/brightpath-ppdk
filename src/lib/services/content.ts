@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/db";
-import { isGalleryImageUrl } from "@/lib/gallery";
+import { isContentImageUrl } from "@/lib/gallery";
 import type { ServiceResult } from "@/lib/services/binding";
 import type { EngineType } from "@prisma/client";
 
@@ -9,8 +9,8 @@ import type { EngineType } from "@prisma/client";
  * Rules encoded here:
  *  - only registered engines can be authored (PAIRING, LISTEN_PICK, COUNTING,
  *    PUZZLE); a puzzle question is one picture with no answer options
- *  - pictures may only come from the self-drawn preset gallery, never an
- *    arbitrary URL (licence + child-safety reasons)
+ *  - pictures come from the preset gallery or our authenticated upload route;
+ *    arbitrary external URLs remain forbidden
  *  - editing bumps `revision` and rebuilds the items; existing results keep
  *    the revision they were answered at, so reports never rewrite history
  *  - deleting is a SOFT delete (deletedAt): the activity leaves every child's
@@ -164,8 +164,8 @@ export function normalizeContent(
       imageUrl = null; // the prompt is spoken, never shown
     } else {
       const candidate = group?.imageUrl ?? null;
-      if (!isGalleryImageUrl(candidate)) {
-        return { ok: false, error: `${label}: choose a picture from the library` };
+      if (!isContentImageUrl(candidate)) {
+        return { ok: false, error: `${label}: choose a library picture or upload one` };
       }
       imageUrl = candidate;
     }
@@ -206,7 +206,7 @@ export function normalizeContent(
       }
     } else {
       for (const raw of rawOptions) {
-        if (!isGalleryImageUrl(raw?.imageUrl ?? null)) {
+        if (!isContentImageUrl(raw?.imageUrl ?? null)) {
           return { ok: false, error: `${label}: every answer needs a picture` };
         }
         const optionText = optionalText(raw?.textEn, MAX_PROMPT_LENGTH);

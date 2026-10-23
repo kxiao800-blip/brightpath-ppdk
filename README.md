@@ -91,9 +91,12 @@ The integration suites talk to the real database and clean up after themselves.
 
 The app is a standard Next.js deployment and is designed for Vercel's free
 tier. Set `DATABASE_URL`, `DIRECT_URL` and `JWT_SECRET` in the project
-environment, run `npm run db:setup` and `npm run db:seed` once against the
-production database, then deploy. No other services are required — pictures
-are self-drawn SVGs served from `public/gallery`.
+environment and apply migrations with `npm run db:setup` if needed. Preserve
+an existing database; seed only a new demo database. The built-in library uses
+self-drawn SVGs from `public/gallery`. For teacher uploads, connect a public
+Vercel Blob store and set the server-only `BLOB_READ_WRITE_TOKEN`. PNG, JPEG
+and WebP pictures up to 3 MB are supported, including offline course downloads.
+See `docs/DEPLOYMENT.md` for repository setup, deployment and acceptance steps.
 
 ## Layout
 

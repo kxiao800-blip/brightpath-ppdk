@@ -1,6 +1,8 @@
+import { isUploadedImageUrl } from "./image-upload";
+
 /**
- * Preset picture library (T8.4): teacher-created content may only reference
- * the self-drawn SVGs in public/gallery. Keeping the allow-list in one place
+ * Preset picture library (T8.4): teacher-created content may reference
+ * the self-drawn SVGs or our uploaded course pictures. One shared allow-list
  * means the content editor's picker and the server-side validator can never
  * drift apart, and no external image URL can slip into a child's activity.
  */
@@ -43,4 +45,8 @@ const GALLERY_URLS = new Set(GALLERY_IMAGES.map((image) => image.url));
 
 export function isGalleryImageUrl(url: string | null | undefined): boolean {
   return typeof url === "string" && GALLERY_URLS.has(url);
+}
+
+export function isContentImageUrl(url: string | null | undefined): boolean {
+  return isGalleryImageUrl(url) || isUploadedImageUrl(url);
 }
