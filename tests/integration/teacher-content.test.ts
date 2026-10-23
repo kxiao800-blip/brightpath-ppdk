@@ -194,6 +194,38 @@ describe("T8.4 content CRUD", () => {
     expect(twoCorrect.status).toBe(400);
   });
 
+  it("accepts a picture-only puzzle activity (no options)", async () => {
+    const res = await createContent({
+      titleEn: "Teacher Test Puzzle",
+      titleMs: "Teka Ujian",
+      engineType: "PUZZLE",
+      groups: [
+        {
+          promptEn: "Assemble the picture",
+          imageUrl: "/gallery/puzzle-sea.svg",
+          options: [],
+        },
+      ],
+    });
+    expect(res.status).toBe(201);
+    const created = (await res.json()) as { id: string; questionCount: number };
+    expect(created.questionCount).toBe(1);
+
+    const editor = await getEditorActivity(
+      staffRequest(`/api/teacher/activities/${created.id}`),
+      { params: Promise.resolve({ activityId: created.id }) },
+    );
+    expect(editor.status).toBe(200);
+    const data = (await editor.json()) as {
+      groups: Array<{ imageUrl: string | null; options: unknown[] }>;
+    };
+    expect(data.groups[0].imageUrl).toBe("/gallery/puzzle-sea.svg");
+    expect(data.groups[0].options).toEqual([]);
+
+    await prisma.activityItem.deleteMany({ where: { activityId: created.id } });
+    await prisma.activity.deleteMany({ where: { id: created.id } });
+  });
+
   it("keeps student tokens out of the teacher content APIs", async () => {
     const res = await createActivityRoute(
       new Request("http://localhost/api/teacher/activities", {
