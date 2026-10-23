@@ -1,0 +1,200 @@
+# BrightPath PPDK 交接文档
+
+> 用途：给接手本项目的新 AI 会话/新开发者提供完整上下文。
+> 最后更新：2026-10-23 · 对应提交 `9c78be7` · 飞书进展文档 revision 20
+
+---
+
+## 1. 项目是什么
+
+BrightPath PPDK 是 PPDK USM（马来西亚特殊教育学校）的辅助学习平台原型，课程 CKS221/CSE341 Software Architecture and Design，Group 6。面向有学习障碍的特殊儿童：孩子用平板完成图片配对、听音选图、数一数、拼图四类练习，教师端负责绑定设备、分配练习、查看报告、自建内容。
+
+**目标等级：商业级、可获奖。** 用户要求自主持续推进，不要反复询问下一步。
+
+### 用户明确要求的工作规则（必须遵守）
+
+1. 每完成一个功能：**跑测试 → 验收 → Git 提交 → 更新飞书**。
+2. 飞书更新**必须追加到同一篇文档**，绝不新建：
+   - 标题：《BrightPath PPDK 项目进展更新》
+   - URL：https://xcnxtfm2zqt1.feishu.cn/docx/Qof7dZ6j7oWdg7xNMW0cbvPNncg
+   - document_id：`Qof7dZ6j7oWdg7xNMW0cbvPNncg`
+   - 使用 `lark-doc` skill 的 `docs +update --command append`，语言面向非技术组员，讲「能做什么」而非技术细节。
+3. 每阶段验收通过后创建 Git 提交。
+4. 开发截止 **2026-11-04**；用户本人负责开发；A1 书面报告由用户自理，不需要 AI 协助。
+
+---
+
+## 2. 当前状态（2026-10-23）
+
+- 最新提交：`9c78be7 fix(tests): isolate binding suite from seeded classes`
+- 工作区干净，无未提交改动。
+- 自动化测试：**25 个测试文件 / 218 个用例全部通过**；`typecheck`、`lint`、`build` 全绿。
+- 功能开发：M1–M10 全部完成（含 P1 拼图引擎），M11 交付项部分完成。
+- 飞书进展已连续更新 10 期（revision 20）。
+- 数据库已重新 seed，当前只有 Sunflower Class（SUN2026）与 Rainbow Class（RAIN2026）两个班级；Adi 有两条已验收成绩（Puzzle Time 18/18、Count with Me 4/4，均 `syncedFrom=OFFLINE_SYNC`，两项最好成绩均 3 星）。
+
+### 剩余任务（按可执行性排序）
+
+| 任务 | 状态 | 缺口 / 阻塞 |
+| --- | --- | --- |
+| T1.4 图库与来源清单 | 部分完成 | 现有 25 张自绘 SVG，任务要求 ≥56 张；`ATTRIBUTION.md` 尚未创建 |
+| T11.2 提交说明 | 部分完成 | README 与凭据扫描已完成；1–2 页提交说明（分工/仓库/部署 URL）待写 |
+| T9.1 离线测试证据 | 部分完成 | 桌面浏览器冷启动 + 补传已实测；要求 ×10 轮、Android/iPad 真机屏录未做 |
+| T9.2 性能采样 | 部分完成 | 桌面 P95 数据已归档；真机采样未做 |
+| T1.1 GitHub 私有仓库 | 部分完成 | 缺 GitHub PAT |
+| T1.6 部署 | 受阻 | 缺 Vercel 账号与 GitHub 远程仓库 |
+| T10.2 图片上传（Vercel Blob） | 受阻 | 缺 Vercel Blob 令牌 |
+| T11.1 演示视频 | 受阻 | 需真实平板配合录制，且依赖部署地址 |
+
+**不依赖凭据的下一步建议**：补 T1.4（图库补到 56+、写 ATTRIBUTION.md），再写 T11.2 提交说明骨架。
+
+---
+
+## 3. 技术栈与硬约束
+
+- Next.js 15 App Router + React 19、Prisma 6、Neon Postgres、Tailwind v4、Vitest 5、Dexie 4。
+- 部署目标：Vercel Hobby（免费）。
+- **Neon 只能走 HTTP driver**：`@neondatabase/serverless` + `PrismaNeonHTTP`。本机网络 DPI 阻断 5432 端口的 PostgreSQL TLS。
+  - 代价：**不支持交互式事务**。禁用 `$transaction`、`upsert`、嵌套 `create`（会报 `Transactions are not supported in HTTP mode`）、`updateMany`；一律 find + create/update。
+  - 迁移不用 `prisma migrate dev`，用 `npm run db:setup`（`scripts/db-apply-migration.mjs`，幂等，遍历 `prisma/migrations`）。
+- `DeviceBinding` 有手工 partial unique index `DeviceBinding_active_student_unique (studentId) WHERE status='ACTIVE'`（迁移 0002），schema.prisma 无法表达，**不要**在 schema 漂移中删除。
+- 引擎核心三文件 `src/engines/dispatcher.ts`、`registry.ts`、`scoring.ts` 自 `8d49bc3` 起 **零 diff**，这是模块化的核心证据，新增引擎不得改它们。
+- Service Worker **绝不缓存 `/api/*`**（v1 缓存优先曾毒化教师端数据），当前缓存名 `brightpath-shell-v3`。
+- 解绑语义：服务端判定 unbound → 客户端 `wipeAfterUnbind()` 清会话、设备令牌、IndexedDB 全部离线数据（防共用平板串号）。因此**任何测试都不得删除种子学生的绑定**。
+
+### Windows / PowerShell 5 注意事项
+
+- PowerShell 5 不支持 `&&`，用 `;` 分隔命令。
+- npm/npx 需用 `npm.cmd` / `npx.cmd`。
+- 多行 git commit 消息用 here-string：`git commit -m @'...'@`。
+- Node 直跑脚本用 `node --env-file=.env scripts/xxx.mjs`。
+
+---
+
+## 4. 目录与关键文件
+
+```
+src/app/
+  bind/                 绑定流程 UI（班级码→头像墙→教师确认）
+  api/                  所有路由处理器
+  home/                 学生端：主页、进度页、activities/[assignmentId] 播放页
+    activities/[assignmentId]/page.tsx     通用播放壳（引擎无关）
+    activities/[assignmentId]/puzzle-board.tsx  通用拼图棋盘渲染器
+  teacher/(dashboard)/  教师端：班级/学生/教师/内容/分配/报告
+src/engines/            引擎契约与实现
+  types.ts              契约、EngineView、EngineAnswer
+  dispatcher.ts         调度器（禁止出现具体引擎名，零 diff）
+  registry.ts           注册表（零 diff）
+  scoring.ts            星级规则（零 diff）
+  content.ts            活动→题目适配层
+  pairing.ts / listen-pick.ts / counting.ts / puzzle.ts
+  choice-base.ts        选择题共享状态机
+  index.ts              唯一注册点
+src/lib/
+  db.ts                 Prisma + Neon HTTP 客户端
+  jwt.ts / rbac.ts / auth.ts（services）
+  services/binding.ts   绑定、会话解析、班级学生列表
+  services/content.ts   内容创作/编辑/软删
+  services/results.ts   结果提交（UUID 幂等、服务端算星）
+  services/reports.ts   三层报告
+  offline/cache.ts      Dexie 课程快照与资源
+  offline/queue.ts      待上传结果队列
+  offline/sync.ts       同步客户端（三触发 + 60s + 锁 + 退避）
+  tts.ts                语音朗读层（与反馈音效零共享）
+  feedback-audio.ts     答对/答错音效
+prisma/schema.prisma    8 张表
+prisma/seed.ts          虚构种子数据
+public/sw.js            Service Worker
+public/gallery/         自绘 SVG（25 张）
+tests/unit、tests/integration、tests/helpers/load-env.ts
+docs/                   PRD v1–v3、DEV-TASKS、evidence/
+```
+
+---
+
+## 5. 数据与演示账号
+
+种子账号（全部虚构，密码统一 `Test1234!`）：
+
+| 角色 | 邮箱 |
+| --- | --- |
+| 管理员 | `admin@brightpath.test` |
+| 教师 | `farah@brightpath.test` |
+| 教师 | `tan@brightpath.test` |
+
+班级与孩子：
+
+- `SUN2026` Sunflower Class：Adi（cat）、Maya（fox）、Dani（panda）、Lisa（bunny）
+- `RAIN2026` Rainbow Class：Ravi（lion）、Nana（owl）、Ben（frog）、Cinta（koala）
+
+JWT：学生会话 12h（role=student，含 studentId+bindingId）；教师 8h（role=teacher|admin）。密钥 `.env` 的 `JWT_SECRET`。
+
+内容包：配对 5、听音 2、计数 1、拼图 1，共 9 个包；`npm run db:seed` 会重建 64 条分配。
+
+---
+
+## 6. 常用命令
+
+```powershell
+npm.cmd run dev          # 开发
+npm.cmd run build ; npm.cmd start   # 生产构建与启动
+npm.cmd test             # 全量 218 例
+npm.cmd run typecheck
+npm.cmd run lint
+npm.cmd run db:setup     # 应用迁移（幂等）
+npm.cmd run db:seed      # 重建种子数据
+npx.cmd vitest run tests/integration/binding.test.ts   # 单套
+```
+
+环境变量见 `.env.example`：`DATABASE_URL`（pooler，443）、`DIRECT_URL`、`JWT_SECRET`。`.env` 已被 git 忽略，从未进入提交历史。
+
+---
+
+## 7. 已完成里程碑（提交对照）
+
+| 提交 | 内容 |
+| --- | --- |
+| `054af5d` | M1 脚手架、Schema、迁移、种子、Neon HTTP、PWA spike |
+| `684b3d5` | M3 绑定登录、JWT/RBAC、deviceToken 双写、绑定 UI |
+| `dc4c05b` | M2 教师端布局、班级、学生档案、教师账户 |
+| `8d49bc3` | M4 引擎框架 + 配对引擎（核心契约起点） |
+| `22742f9` | M5 星星主页、徽章墙、庆祝反馈 |
+| `acbfcf6` | M6 TTS、听音选图、计数、8 个预置包 |
+| `0e53914` | M7 离线 PWA、队列、revision 感知同步 |
+| `938cd63` | M8 分配、三层报告、双模式解绑、内容 CRUD |
+| `f8e5bd8` | M9 安全矩阵、性能采样、可用性、模块化证据 |
+| `132a9fd` / `dab8449` | M10 拼图引擎 + 创作测试与证据 |
+| `817857b` | README |
+| `9c78be7` | 测试隔离修复 + 离线冷启动证据 |
+
+证据文件：`docs/evidence/T10.1-puzzle.md`、`T7-offline-cold-start.md`、`T9.2-performance.md`、`T9.3-usability-checklist.md`、`T9.4-security-matrix.md`、`T9.5-modularity.md`。
+
+---
+
+## 8. 重要教训与已知限制
+
+1. **集成测试必须自建数据**。`binding.test.ts` 曾清理种子学生绑定，跑全量测试会让真实演示平板被判 unbound，触发本地数据清空，离线成绩丢失。现已改为自建班级/学生并在 `afterAll` 清理。新增测试一律遵守。
+2. **离线深链不是设计入口**。断网直接打开 `/home/activities/...` 会被导航兜底到 `/`；应用约定始终从 `/` 进入。
+3. **浏览器自动化限制**：browser_use 子代理只能点击/输入，不能拖拽，拼图拖拽路径未做自动化实测；点选路径已全量验证。
+4. 本地浏览器曾把 Adi 绑定为 ACTIVE 测试设备；如复用该浏览器配置，不要清 localStorage / sessionStorage。
+5. 飞书授权已完成（用户 Harry xiao，`ou_9df0d20cba9913e5139ab291cf2660bd`）；本地草稿目录 `draft_6c90a229_folder/` 已 gitignore。
+
+---
+
+## 9. 需要用户提供（仅这三类）
+
+1. **GitHub PAT** —— 建 Organization 私有仓库、推送代码。
+2. **Vercel 账号 / Blob token** —— 部署（T1.6）与图片上传（T10.2）。
+3. **真实平板** —— T11.1 演示视频、T9.1/T9.2 真机证据。
+
+拿到任一项即可继续对应任务；其余代码侧工作可自主推进。
+
+---
+
+## 10. 新窗口启动建议
+
+先读本文件 + `README.md` + `docs/PRD-BrightPath-PPDK-v3.md`（开发基线）+ `docs/DEV-TASKS-BrightPath-PPDK.md`。然后：
+
+1. `git log --oneline -5` 确认仍在 `9c78be7` 之后、工作区干净。
+2. `npm.cmd test` 确认 218 例仍全绿（数据库为共享 Neon，测试会读写真实库，务必遵守第 8 节第 1 条）。
+3. 从「剩余任务」表中选不依赖凭据的一项（建议 T1.4），按「测试 → 验收 → 提交 → 飞书追加」流程推进。
