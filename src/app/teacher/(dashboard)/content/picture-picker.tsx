@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useState } from "react";
-import { GALLERY_IMAGES } from "@/lib/gallery";
+import { GALLERY_CATEGORIES, GALLERY_IMAGES } from "@/lib/gallery";
 import { IMAGE_TYPES, MAX_IMAGE_BYTES } from "@/lib/image-upload";
 
 interface Props {
@@ -59,9 +59,17 @@ export default function PicturePicker({ label, value, token, onChange, onBusyCha
         className="min-h-12 rounded-xl border-2 border-slate-300 bg-white px-3 font-normal"
       >
         {uploaded && <option value={value}>Uploaded picture</option>}
-        {GALLERY_IMAGES.map((image) => (
-          <option key={image.url} value={image.url}>{image.label}</option>
-        ))}
+        {GALLERY_CATEGORIES.map((category) => {
+          const images = GALLERY_IMAGES.filter((image) => image.category === category.id);
+          if (images.length === 0) return null;
+          return (
+            <optgroup key={category.id} label={category.label}>
+              {images.map((image) => (
+                <option key={image.url} value={image.url}>{image.label}</option>
+              ))}
+            </optgroup>
+          );
+        })}
       </select>
       <label className="mt-1 flex flex-col gap-1 font-normal">
         Upload a picture (PNG, JPEG or WebP, up to 3 MB)

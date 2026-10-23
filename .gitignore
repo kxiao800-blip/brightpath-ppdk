@@ -15,6 +15,9 @@ build/
 # extracted artifacts (intermediate, not part of deliverable)
 _temp_extracted/
 
+# original picture sources (only the optimised copies in public/gallery are committed)
+图片素材/
+
 # lark-cli doc authoring workspaces (local drafts, not part of deliverable)
 draft_*/
 

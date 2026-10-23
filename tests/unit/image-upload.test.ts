@@ -57,7 +57,7 @@ describe("authenticated picture uploads", () => {
   it("keeps the library usable while upload storage is unconfigured", async () => {
     vi.stubEnv("BLOB_READ_WRITE_TOKEN", "");
     expect((await POST(await request())).status).toBe(503);
-    expect(isContentImageUrl("/gallery/cat.svg")).toBe(true);
+    expect(isContentImageUrl("/gallery/cat.jpg")).toBe(true);
     expect(storage.put).not.toHaveBeenCalled();
   });
   it("rejects missing, empty and oversized pictures", async () => {
@@ -83,7 +83,7 @@ describe("course images and offline cache", () => {
   it("accepts uploads as question and answer pictures", () => {
     expect(normalizeContent({ titleEn: "Uploaded pairs", engineType: "PAIRING", groups: [
       { promptEn: "Pick the picture", imageUrl: mediaUrl, options: [
-        { imageUrl: mediaUrl, correct: true }, { imageUrl: "/gallery/cat.svg", correct: false },
+        { imageUrl: mediaUrl, correct: true }, { imageUrl: "/gallery/cat.jpg", correct: false },
       ] },
     ] }).ok).toBe(true);
   });

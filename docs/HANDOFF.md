@@ -1,7 +1,7 @@
 # BrightPath PPDK 交接文档
 
 > 用途：给接手本项目的新 AI 会话/新开发者提供完整上下文。
-> 最后更新：2026-10-23 · 上传与部署代码提交 `c54fcfa` · 飞书进展文档 revision 20（未在本会话修改）
+> 最后更新：2026-10-23 · 最新提交 `d6d8b48` · 飞书进展文档 revision 21
 
 ---
 
@@ -24,22 +24,22 @@ BrightPath PPDK 是 PPDK USM（马来西亚特殊教育学校）的辅助学习�
 
 ---
 
-## 2. 当前状态（2026-10-23）
+## 2. 当前状态（2026-10-24）
 
-- 上传与部署代码：`c54fcfa feat: add authenticated picture uploads and prepare Vercel deployment`。
+- 上传与部署代码：`c54fcfa feat: add authenticated picture uploads and prepare Vercel deployment`；验收记录与交接文档：`d6d8b48 docs: record private repository deployment and live upload acceptance`。
 - 用户原有 `docs/IMAGE-PROMPTS.md` 未跟踪文件保留，未混入本次提交。
-- 自动化测试：**26 个测试文件 / 234 个用例全部通过**；`typecheck`、`lint`、`build` 全绿。
+- 自动化测试：**27 个测试文件 / 239 个用例全部通过**；`typecheck`、`lint`、`build` 全绿。
 - 线上地址：https://brightpath-ppdk.vercel.app；GitHub 私有仓库：https://github.com/kxiao800-blip/brightpath-ppdk。
 - Vercel Hobby：`xk9/brightpath-ppdk`；`main` 已关联 GitHub 自动部署。
 - 功能开发：M1–M10 全部完成（含 P1 拼图引擎），M11 交付项部分完成。
-- 飞书进展已连续更新 10 期（revision 20）。
+- 飞书进展已连续更新 11 期（revision 21）。
 - 数据库已重新 seed，当前只有 Sunflower Class（SUN2026）与 Rainbow Class（RAIN2026）两个班级；Adi 有两条已验收成绩（Puzzle Time 18/18、Count with Me 4/4，均 `syncedFrom=OFFLINE_SYNC`，两项最好成绩均 3 星）。
 
 ### 剩余任务（按可执行性排序）
 
 | 任务 | 状态 | 缺口 / 阻塞 |
 | --- | --- | --- |
-| T1.4 图库与来源清单 | 部分完成 | 现有 25 张自绘 SVG，任务要求 ≥56 张；`ATTRIBUTION.md` 尚未创建 |
+| T1.4 图库与来源清单 | 完成 | 69 张图（照片/3D/形状/字母/拼图）、`ATTRIBUTION.md` 已建、数据库与离线缓存已切换；证据 `docs/evidence/T1.4-gallery.md` |
 | T11.2 提交说明 | 部分完成 | README 与凭据扫描已完成；1–2 页提交说明（分工/仓库/部署 URL）待写 |
 | T9.1 离线测试证据 | 部分完成 | 桌面浏览器冷启动 + 补传已实测；要求 ×10 轮、Android/iPad 真机屏录未做 |
 | T9.2 性能采样 | 部分完成 | 桌面 P95 数据已归档；真机采样未做 |
@@ -48,7 +48,7 @@ BrightPath PPDK 是 PPDK USM（马来西亚特殊教育学校）的辅助学习�
 | T10.2 图片上传（Vercel Blob） | 完成 | Blob 已连接；上传、保存、分配与学生端读取通过线上验收 |
 | T11.1 演示视频 | 受阻 | 部署地址已具备，仍需真实平板配合录制 |
 
-**不依赖凭据的下一步建议**：补 T1.4（图库补到 56+、写 ATTRIBUTION.md），再写 T11.2 提交说明骨架。
+**不依赖凭据的下一步建议**：写 T11.2 提交说明骨架；T1.4 已完成（图片素材升级，见 `docs/evidence/T1.4-gallery.md`）。
 
 ---
 
@@ -140,7 +140,7 @@ JWT：学生会话 12h（role=student，含 studentId+bindingId）；教师 8h�
 ```powershell
 npm.cmd run dev          # 开发
 npm.cmd run build ; npm.cmd start   # 生产构建与启动
-npm.cmd test             # 全量 234 例
+npm.cmd test             # 全量 239 例
 npm.cmd run typecheck
 npm.cmd run lint
 npm.cmd run db:setup     # 应用迁移（幂等）
@@ -198,5 +198,5 @@ npx.cmd vitest run tests/integration/binding.test.ts   # 单套
 先读本文件 + `README.md` + `docs/PRD-BrightPath-PPDK-v3.md`（开发基线）+ `docs/DEV-TASKS-BrightPath-PPDK.md`。然后：
 
 1. `git log --oneline -5` 确认仍在 `9c78be7` 之后、工作区干净。
-2. `npm.cmd test` 确认 234 例仍全绿（数据库为共享 Neon，测试会读写真实库，务必遵守第 8 节第 1 条）。
-3. 从「剩余任务」表中选不依赖凭据的一项（建议 T1.4），按「测试 → 验收 → 提交 → 飞书追加」流程推进。
+2. `npm.cmd test` 确认 239 例仍全绿（数据库为共享 Neon，测试会读写真实库，务必遵守第 8 节第 1 条）。
+3. 从「剩余任务」表中选不依赖凭据的一项（建议 T11.2），按「测试 → 验收 → 提交 → 飞书追加」流程推进。

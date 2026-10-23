@@ -55,7 +55,7 @@ const ENGINE_LABELS: Record<EngineType, string> = {
 };
 
 const NUMBER_CHOICES = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10"];
-const DEFAULT_IMAGES = ["/gallery/cat.svg", "/gallery/dog.svg", "/gallery/fish.svg"];
+const DEFAULT_IMAGES = ["/gallery/cat.jpg", "/gallery/dog.jpg", "/gallery/fish.jpg"];
 
 function defaultOption(index: number): EditorOption {
   return {
@@ -76,7 +76,7 @@ function defaultGroup(engineType: EngineType): EditorGroup {
           ? "Assemble the picture"
           : "",
     promptMs: "",
-    imageUrl: "/gallery/apple.svg",
+    imageUrl: "/gallery/apple.jpg",
     count: 3,
     options: engineType === "PUZZLE" ? [] : [0, 1, 2].map((index) => defaultOption(index)),
   };
@@ -180,7 +180,7 @@ export default function ContentPage() {
       data.groups.map((group) => ({
         promptEn: group.promptEn,
         promptMs: group.promptMs ?? "",
-        imageUrl: group.imageUrl ?? "/gallery/apple.svg",
+        imageUrl: group.imageUrl ?? "/gallery/apple.jpg",
         count: group.count ?? 3,
         options: group.options.map((option, index) => ({
           textEn: option.textEn ?? "",

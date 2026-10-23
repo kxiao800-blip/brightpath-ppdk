@@ -80,7 +80,7 @@ Cinta).
 ```bash
 npm run typecheck
 npm run lint
-npm test                  # 234 tests across 26 files (unit + live-DB integration)
+npm test                  # 239 tests across 27 files (unit + live-DB integration)
 npm run build
 ```
 

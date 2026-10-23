@@ -65,11 +65,11 @@ async function createContent(overrides: Record<string, unknown> = {}) {
       {
         promptEn: "cat",
         promptMs: "kucing",
-        imageUrl: "/gallery/cat.svg",
+        imageUrl: "/gallery/cat.jpg",
         options: [
-          { imageUrl: "/gallery/cat.svg", textEn: "cat", correct: true },
-          { imageUrl: "/gallery/dog.svg", textEn: "dog", correct: false },
-          { imageUrl: "/gallery/fish.svg", textEn: "fish", correct: false },
+          { imageUrl: "/gallery/cat.jpg", textEn: "cat", correct: true },
+          { imageUrl: "/gallery/dog.jpg", textEn: "dog", correct: false },
+          { imageUrl: "/gallery/fish.jpg", textEn: "fish", correct: false },
         ],
       },
     ],
@@ -171,8 +171,8 @@ describe("T8.4 content CRUD", () => {
         {
           promptEn: "cat",
           options: [
-            { imageUrl: "/gallery/cat.svg", correct: true },
-            { imageUrl: "/gallery/dog.svg" },
+            { imageUrl: "/gallery/cat.jpg", correct: true },
+            { imageUrl: "/gallery/dog.jpg" },
           ],
         },
       ],
@@ -183,10 +183,10 @@ describe("T8.4 content CRUD", () => {
       groups: [
         {
           promptEn: "cat",
-          imageUrl: "/gallery/cat.svg",
+          imageUrl: "/gallery/cat.jpg",
           options: [
-            { imageUrl: "/gallery/cat.svg", correct: true },
-            { imageUrl: "/gallery/dog.svg", correct: true },
+            { imageUrl: "/gallery/cat.jpg", correct: true },
+            { imageUrl: "/gallery/dog.jpg", correct: true },
           ],
         },
       ],
@@ -202,7 +202,7 @@ describe("T8.4 content CRUD", () => {
       groups: [
         {
           promptEn: "Assemble the picture",
-          imageUrl: "/gallery/puzzle-sea.svg",
+          imageUrl: "/gallery/puzzle-sea.jpg",
           options: [],
         },
       ],
@@ -219,7 +219,7 @@ describe("T8.4 content CRUD", () => {
     const data = (await editor.json()) as {
       groups: Array<{ imageUrl: string | null; options: unknown[] }>;
     };
-    expect(data.groups[0].imageUrl).toBe("/gallery/puzzle-sea.svg");
+    expect(data.groups[0].imageUrl).toBe("/gallery/puzzle-sea.jpg");
     expect(data.groups[0].options).toEqual([]);
 
     await prisma.activityItem.deleteMany({ where: { activityId: created.id } });
@@ -415,10 +415,10 @@ describe("T8.5 history bound to the answered revision", () => {
           groups: [
             {
               promptEn: "sun",
-              imageUrl: "/gallery/sun.svg",
+              imageUrl: "/gallery/sun.png",
               options: [
-                { imageUrl: "/gallery/sun.svg", correct: true },
-                { imageUrl: "/gallery/star.svg", correct: false },
+                { imageUrl: "/gallery/sun.png", correct: true },
+                { imageUrl: "/gallery/star.png", correct: false },
               ],
             },
           ],

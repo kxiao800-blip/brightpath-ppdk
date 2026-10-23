@@ -107,7 +107,7 @@ describe("GET /api/student/activities", () => {
     expect(activities[0].engineType).toBe("PAIRING");
     expect(activities[0].revision).toBe(1);
     expect(activities[0].difficulty).toBe("EASY");
-    expect(activities[0].coverImageUrl).toMatch(/^\/gallery\/.+\.svg$/);
+    expect(activities[0].coverImageUrl).toMatch(/^\/gallery\/.+\.(jpg|png)$/);
   });
 });
 
