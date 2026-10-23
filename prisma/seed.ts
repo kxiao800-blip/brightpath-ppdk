@@ -39,6 +39,7 @@ async function ensureClass(data: { name: string; classCode: string }) {
 //   PAIRING     — target picture + matching pictures
 //   LISTEN_PICK — spoken word (TTS / prerecorded) + matching pictures
 //   COUNTING    — repeated objects + numeric answers (count stored on the prompt)
+//   PUZZLE      — one scene + no options; the child rebuilds it from pieces
 type SeedOption = {
   imageUrl?: string;
   promptEn?: string;
@@ -55,7 +56,7 @@ type SeedGroup = {
   count?: number;
   options: SeedOption[];
 };
-type SeedEngineType = "PAIRING" | "LISTEN_PICK" | "COUNTING";
+type SeedEngineType = "PAIRING" | "LISTEN_PICK" | "COUNTING" | "PUZZLE";
 type SeedPack = {
   titleEn: string;
   titleMs: string;
@@ -406,6 +407,34 @@ const CONTENT_PACKS: SeedPack[] = [
       },
     ],
   },
+  {
+    // Engine ④ (P1): each question is one scene the child rebuilds from
+    // pieces. The grid size comes from the assigned difficulty, so the pack
+    // stores only the picture.
+    titleEn: "Puzzle Time",
+    titleMs: "Masa Puzzle",
+    engineType: "PUZZLE",
+    groups: [
+      {
+        promptEn: "Under the sea",
+        promptMs: "Di bawah laut",
+        imageUrl: "/gallery/puzzle-sea.svg",
+        options: [],
+      },
+      {
+        promptEn: "In the jungle",
+        promptMs: "Di dalam hutan",
+        imageUrl: "/gallery/puzzle-jungle.svg",
+        options: [],
+      },
+      {
+        promptEn: "Out in space",
+        promptMs: "Di angkasa",
+        imageUrl: "/gallery/puzzle-space.svg",
+        options: [],
+      },
+    ],
+  },
 ];
 
 
@@ -509,8 +538,8 @@ async function main() {
   }
 
   // Preset content + assignments so the student flow is demoable before
-  // teacher-side assignment (T8.1) exists. Covers all three P0 engines
-  // (pairing, listen-and-pick, counting) with the full P0 content-pack set.
+  // teacher-side assignment (T8.1) exists. Covers all four engines
+  // (pairing, listen-and-pick, counting, puzzle) with the preset pack set.
   const activities = [];
   for (const pack of CONTENT_PACKS) {
     activities.push(await ensureActivity(pack));
@@ -539,7 +568,7 @@ async function main() {
   console.log(`  users: ${users} (admin=${admin.email}, teachers=${teacher1.email}, ${teacher2.email})`);
   console.log(`  classes: ${classes} (${sunflower.classCode}, ${rainbow.classCode})`);
   console.log(`  students: ${studentCount}`);
-  console.log(`  activities: ${activities.length} (pairing, listen-pick, counting packs)`);
+  console.log(`  activities: ${activities.length} (pairing, listen-pick, counting, puzzle packs)`);
   console.log(`  assignments: ${assignmentCount}`);
   console.log(`  dev test password for all accounts: ${TEST_PASSWORD}`);
 }

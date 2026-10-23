@@ -84,7 +84,11 @@ function buildQuestions(
   for (const [groupId, groupItems] of byGroup) {
     const prompt = groupItems.find((item) => item.kind === "PROMPT");
     const options = groupItems.filter((item) => item.kind === "OPTION");
-    if (!prompt || !options.some((option) => option.isCorrect)) continue;
+    // A prompt-only group is a valid question for engines that do not offer
+    // options (puzzle). Choice engines always author options, so their groups
+    // still require exactly one correct answer.
+    if (!prompt) continue;
+    if (options.length > 0 && !options.some((option) => option.isCorrect)) continue;
     questions.push({
       groupId,
       prompt,

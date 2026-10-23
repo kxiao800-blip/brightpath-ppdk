@@ -7,7 +7,8 @@ import type { EngineType } from "@prisma/client";
  * Teacher content CRUD (T8.4, PRD F10 P0).
  *
  * Rules encoded here:
- *  - only the three registered P0 engines can be authored (PUZZLE is P1)
+ *  - only registered engines can be authored (PAIRING, LISTEN_PICK, COUNTING,
+ *    PUZZLE); a puzzle question is one picture with no answer options
  *  - pictures may only come from the self-drawn preset gallery, never an
  *    arbitrary URL (licence + child-safety reasons)
  *  - editing bumps `revision` and rebuilds the items; existing results keep
@@ -25,7 +26,7 @@ const MAX_GROUPS = 8;
 const MIN_OPTIONS = 2;
 const MAX_OPTIONS = 4;
 
-const AUTHORABLE_ENGINES: EngineType[] = ["PAIRING", "LISTEN_PICK", "COUNTING"];
+const AUTHORABLE_ENGINES: EngineType[] = ["PAIRING", "LISTEN_PICK", "COUNTING", "PUZZLE"];
 const NUMBER_VALUES = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10"];
 
 export interface ContentOptionInput {
@@ -103,9 +104,10 @@ export function normalizeContent(
   if (!AUTHORABLE_ENGINES.includes(engineType)) {
     return {
       ok: false,
-      error: "engineType must be PAIRING, LISTEN_PICK or COUNTING",
+      error: "engineType must be PAIRING, LISTEN_PICK, COUNTING or PUZZLE",
     };
   }
+  const isPuzzle = engineType === "PUZZLE";
 
   const titleEn = text(input.titleEn);
   if (!titleEn || titleEn.length > MAX_TITLE_LENGTH) {
@@ -140,16 +142,18 @@ export function normalizeContent(
     }
 
     const rawOptions = Array.isArray(group?.options) ? group.options : [];
-    if (rawOptions.length < MIN_OPTIONS || rawOptions.length > MAX_OPTIONS) {
-      return {
-        ok: false,
-        error: `${label}: add between ${MIN_OPTIONS} and ${MAX_OPTIONS} answers`,
-      };
-    }
+    if (!isPuzzle) {
+      if (rawOptions.length < MIN_OPTIONS || rawOptions.length > MAX_OPTIONS) {
+        return {
+          ok: false,
+          error: `${label}: add between ${MIN_OPTIONS} and ${MAX_OPTIONS} answers`,
+        };
+      }
 
-    const correctCount = rawOptions.filter((option) => option?.correct === true).length;
-    if (correctCount !== 1) {
-      return { ok: false, error: `${label}: mark exactly one correct answer` };
+      const correctCount = rawOptions.filter((option) => option?.correct === true).length;
+      if (correctCount !== 1) {
+        return { ok: false, error: `${label}: mark exactly one correct answer` };
+      }
     }
 
     let imageUrl: string | null = null;
@@ -166,7 +170,9 @@ export function normalizeContent(
       imageUrl = candidate;
     }
 
-    if (engineType === "COUNTING") {
+    if (isPuzzle) {
+      // One picture per question; the pieces are derived from it by the engine.
+    } else if (engineType === "COUNTING") {
       const parsed = Number(group?.count);
       if (!Number.isInteger(parsed) || parsed < 1 || parsed > 10) {
         return { ok: false, error: `${label}: count must be between 1 and 10` };

@@ -45,12 +45,13 @@ interface EditorGroup {
   options: EditorOption[];
 }
 
-type EngineType = "PAIRING" | "LISTEN_PICK" | "COUNTING";
+type EngineType = "PAIRING" | "LISTEN_PICK" | "COUNTING" | "PUZZLE";
 
 const ENGINE_LABELS: Record<EngineType, string> = {
   PAIRING: "Pairing · match the picture",
   LISTEN_PICK: "Listen · hear a word, pick a picture",
   COUNTING: "Counting · count the objects, pick a number",
+  PUZZLE: "Puzzle · drag the pieces back together",
 };
 
 const NUMBER_CHOICES = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10"];
@@ -68,11 +69,16 @@ function defaultOption(index: number): EditorOption {
 
 function defaultGroup(engineType: EngineType): EditorGroup {
   return {
-    promptEn: engineType === "COUNTING" ? "How many?" : "",
+    promptEn:
+      engineType === "COUNTING"
+        ? "How many?"
+        : engineType === "PUZZLE"
+          ? "Assemble the picture"
+          : "",
     promptMs: "",
     imageUrl: "/gallery/apple.svg",
     count: 3,
-    options: [0, 1, 2].map((index) => defaultOption(index)),
+    options: engineType === "PUZZLE" ? [] : [0, 1, 2].map((index) => defaultOption(index)),
   };
 }
 
@@ -272,13 +278,16 @@ export default function ContentPage() {
           promptMs: group.promptMs,
           imageUrl: group.imageUrl,
           count: engineType === "COUNTING" ? group.count : null,
-          options: group.options.map((option) => ({
-            textEn: option.textEn,
-            textMs: option.textMs,
-            imageUrl: engineType === "COUNTING" ? null : option.imageUrl,
-            value: engineType === "COUNTING" ? option.value : null,
-            correct: option.correct,
-          })),
+          options:
+            engineType === "PUZZLE"
+              ? []
+              : group.options.map((option) => ({
+                  textEn: option.textEn,
+                  textMs: option.textMs,
+                  imageUrl: engineType === "COUNTING" ? null : option.imageUrl,
+                  value: engineType === "COUNTING" ? option.value : null,
+                  correct: option.correct,
+                })),
         })),
       };
       const res = await fetch(
@@ -453,7 +462,9 @@ export default function ContentPage() {
                     ? "Question text (English)"
                     : engineType === "LISTEN_PICK"
                       ? "Word to say (English)"
-                      : "Target word (English)"}
+                      : engineType === "PUZZLE"
+                        ? "Picture name (English)"
+                        : "Target word (English)"}
                   <input
                     value={group.promptEn}
                     onChange={(event) =>
@@ -477,7 +488,11 @@ export default function ContentPage() {
 
                 {engineType !== "LISTEN_PICK" && (
                   <label className="flex flex-col gap-1 text-xs font-semibold text-slate-600">
-                    {engineType === "COUNTING" ? "Picture to count" : "Target picture"}
+                    {engineType === "COUNTING"
+                      ? "Picture to count"
+                      : engineType === "PUZZLE"
+                        ? "Picture to assemble"
+                        : "Target picture"}
                     <select
                       value={group.imageUrl}
                       onChange={(event) =>
@@ -526,6 +541,11 @@ export default function ContentPage() {
                 </div>
               )}
 
+              {engineType === "PUZZLE" ? (
+                <p className="mt-3 rounded-xl bg-sky-50 p-3 text-xs text-slate-600">
+                  Children rebuild this picture from its pieces — no answers needed.
+                </p>
+              ) : (
               <div className="mt-4 flex flex-col gap-2">
                 <p className="text-xs font-bold uppercase tracking-wide text-slate-500">
                   Answers (tap the circle to mark the correct one)
@@ -617,6 +637,7 @@ export default function ContentPage() {
                   </button>
                 )}
               </div>
+              )}
             </div>
           ))}
 

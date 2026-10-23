@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240" width="240" height="240" role="img" aria-label="Under the sea puzzle picture">
+  <defs>
+    <linearGradient id="sea" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#7dd3fc"/>
+      <stop offset="1" stop-color="#0369a1"/>
+    </linearGradient>
+  </defs>
+  <rect width="240" height="240" fill="url(#sea)"/>
+  <rect y="198" width="240" height="42" fill="#fcd34d"/>
+  <circle cx="38" cy="34" r="11" fill="#e0f2fe" opacity="0.85"/>
+  <circle cx="58" cy="60" r="6" fill="#e0f2fe" opacity="0.85"/>
+  <circle cx="196" cy="38" r="8" fill="#e0f2fe" opacity="0.85"/>
+  <circle cx="214" cy="64" r="5" fill="#e0f2fe" opacity="0.85"/>
+  <g transform="translate(114 62)">
+    <ellipse cx="0" cy="0" rx="32" ry="19" fill="#f97316"/>
+    <polygon points="30,0 50,-15 50,15" fill="#fb923c"/>
+    <circle cx="-13" cy="-5" r="3.5" fill="#1e293b"/>
+  </g>
+  <g transform="translate(70 118)">
+    <ellipse cx="0" cy="0" rx="20" ry="12" fill="#fde68a"/>
+    <polygon points="19,0 32,-10 32,10" fill="#fbbf24"/>
+    <circle cx="-8" cy="-3" r="2.5" fill="#1e293b"/>
+  </g>
+  <g transform="translate(170 112)">
+    <ellipse cx="0" cy="0" rx="18" ry="11" fill="#a5b4fc"/>
+    <polygon points="17,0 29,-9 29,9" fill="#818cf8"/>
+    <circle cx="-7" cy="-3" r="2.5" fill="#1e293b"/>
+  </g>
+  <path d="M28 198 C 16 168, 42 148, 30 118" stroke="#22c55e" stroke-width="10" fill="none" stroke-linecap="round"/>
+  <path d="M54 198 C 42 174, 66 158, 54 134" stroke="#16a34a" stroke-width="8" fill="none" stroke-linecap="round"/>
+  <path d="M210 198 C 198 172, 222 156, 210 132" stroke="#4ade80" stroke-width="8" fill="none" stroke-linecap="round"/>
+  <polygon points="188,176 194,190 209,190 197,199 202,214 188,205 174,214 179,199 167,190 182,190" fill="#fb7185"/>
+  <circle cx="120" cy="196" r="9" fill="#f9a8d4"/>
+  <circle cx="120" cy="196" r="4" fill="#f472b6"/>
+  <ellipse cx="150" cy="168" rx="12" ry="7" fill="#fbbf24"/>
+</svg>

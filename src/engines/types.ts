@@ -76,8 +76,14 @@ export interface EngineOptionView {
 export type EnginePromptMode = "image" | "listen" | "count";
 
 /** Child-facing view model, rendered by the generic activity player. */
+export type EngineViewKind = "choice-grid" | "puzzle-board";
+
 export interface EngineView {
-  kind: "choice-grid";
+  /**
+   * Which generic renderer the player uses. Omitted means "choice-grid" so
+   * every pre-existing engine keeps its contract unchanged.
+   */
+  kind: EngineViewKind;
   columns: 2 | 3;
   /** Defaults to "image" when omitted. */
   promptMode?: EnginePromptMode;
@@ -93,10 +99,45 @@ export interface EngineView {
   /** Option to blink/reveal when hintLevel >= 2. */
   hintedOptionId: string | null;
   options: EngineOptionView[];
+  /** Present only for kind "puzzle-board". */
+  puzzle?: EnginePuzzleView | null;
+}
+
+export interface EnginePuzzleSlotView {
+  index: number;
+  /** Piece currently sitting in this slot, or null when empty. */
+  pieceId: string | null;
+}
+
+export interface EnginePuzzlePieceView {
+  id: string;
+  /** Slot this piece belongs to; used for cropping and drop checks. */
+  homeSlot: number;
+  ariaLabel: string;
+}
+
+/**
+ * Puzzle-board view (engine ④): one picture cut into a small grid. The child
+ * drags (or taps) pieces from the tray into their home slots. Everything the
+ * renderer needs arrives here — the board itself knows nothing about engines.
+ */
+export interface EnginePuzzleView {
+  imageUrl: string;
+  rows: number;
+  cols: number;
+  slots: EnginePuzzleSlotView[];
+  /** Pieces still in the tray, in shuffled order. */
+  pieces: EnginePuzzlePieceView[];
+  /** Slot to blink when hintLevel >= 2. */
+  hintedSlot: number | null;
+  /** Piece to glow when hintLevel >= 2 (the last one tried). */
+  hintedPieceId: string | null;
 }
 
 export interface EngineAnswer {
   optionId: string;
+  /** Puzzle only: the slot the piece was dropped into. */
+  slotIndex?: number;
 }
 
 export interface EngineFeedback {

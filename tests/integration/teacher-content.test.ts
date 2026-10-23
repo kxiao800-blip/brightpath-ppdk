@@ -163,8 +163,8 @@ describe("T8.4 content CRUD", () => {
   });
 
   it("rejects unsupported engines, missing pictures and ambiguous answers", async () => {
-    const puzzle = await createContent({ engineType: "PUZZLE" });
-    expect(puzzle.status).toBe(400);
+    const unknown = await createContent({ engineType: "SNAKES_AND_LADDERS" });
+    expect(unknown.status).toBe(400);
 
     const noPicture = await createContent({
       groups: [

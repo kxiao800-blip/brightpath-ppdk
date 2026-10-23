@@ -6,7 +6,14 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { registerBuiltInEngines } from "@/engines";
 import { toEngineContent, type StudentActivityContent } from "@/engines/content";
 import { startEngine, type EngineRunner } from "@/engines/dispatcher";
-import type { EngineContent, EngineFeedback, EngineResult, EngineView } from "@/engines/types";
+import type {
+  EngineAnswer,
+  EngineContent,
+  EngineFeedback,
+  EngineResult,
+  EngineView,
+} from "@/engines/types";
+import { PuzzleBoard } from "./puzzle-board";
 import { playCheer, playCorrect, playWrong, unlockAudio } from "@/lib/feedback-audio";
 import { cacheActivityContent, getCachedActivityContent } from "@/lib/offline/cache";
 import { queueResult, raiseLocalBest } from "@/lib/offline/queue";
@@ -207,15 +214,15 @@ export default function ActivityPlayerPage() {
     speakPlan(plan.steps);
   }, []);
 
-  const choose = useCallback(
-    (optionId: string) => {
+  const takeTurn = useCallback(
+    (answer: EngineAnswer, chosen: string) => {
       if (!runner || result) return;
       unlockAudio();
       hasInteracted.current = true;
       stopSpeech();
-      const turn = runner.answer({ optionId });
+      const turn = runner.answer(answer);
       setRunner(turn.runner);
-      setChosenId(optionId);
+      setChosenId(chosen);
 
       if (turn.finished) {
         setFeedback(null);
@@ -242,6 +249,17 @@ export default function ActivityPlayerPage() {
       );
     },
     [result, runner, submitResult],
+  );
+
+  const choose = useCallback(
+    (optionId: string) => takeTurn({ optionId }, optionId),
+    [takeTurn],
+  );
+
+  const placePiece = useCallback(
+    (pieceId: string, slotIndex: number) =>
+      takeTurn({ optionId: pieceId, slotIndex }, pieceId),
+    [takeTurn],
   );
 
   const replay = useCallback(() => {
@@ -352,6 +370,19 @@ export default function ActivityPlayerPage() {
         <span className="min-w-16" />
       </header>
 
+      {view.kind === "puzzle-board" && view.puzzle && (
+        <PuzzleBoard
+          view={view.puzzle}
+          hintLevel={view.hintLevel}
+          chosenPieceId={chosenId}
+          feedbackOutcome={feedback?.outcome ?? null}
+          disabled={Boolean(result)}
+          onPlace={placePiece}
+        />
+      )}
+
+      {view.kind !== "puzzle-board" && (
+        <>
       {/* Prompt card: picture to match, a speaker to listen to, or objects to count. */}
       <section
         className={`flex items-center justify-center rounded-[2rem] bg-white p-6 shadow-xl shadow-sky-900/10 transition ${
@@ -470,18 +501,24 @@ export default function ActivityPlayerPage() {
           );
         })}
       </section>
+        </>
+      )}
 
       {view.hintLevel > 0 && !result && (
         <p className="pb-2 text-center text-lg font-semibold text-amber-600" aria-live="polite">
           <span aria-hidden>💡</span>{" "}
           {view.hintLevel === 1
-            ? view.promptMode === "listen"
-              ? "Listen again, then choose"
-              : view.promptMode === "count"
-                ? "Count the pictures again"
-                : "Look at the big picture"
+            ? view.kind === "puzzle-board"
+              ? "Look at the picture and find where this piece goes"
+              : view.promptMode === "listen"
+                ? "Listen again, then choose"
+                : view.promptMode === "count"
+                  ? "Count the pictures again"
+                  : "Look at the big picture"
             : view.hintLevel === 2
-              ? "One of these matches — look!"
+              ? view.kind === "puzzle-board"
+                ? "This piece belongs here — look!"
+                : "One of these matches — look!"
               : "Let's try this one together"}
         </p>
       )}
