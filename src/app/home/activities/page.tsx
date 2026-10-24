@@ -3,7 +3,6 @@
 import Image from "next/image";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { avatarEmoji } from "@/lib/avatar";
 import type { StudentActivitySummary } from "@/engines/content";
 import { getCachedActivities } from "@/lib/offline/cache";
 import { prefetchActivitiesForOffline } from "@/lib/offline/sync";
@@ -13,6 +12,9 @@ import {
   studentFetch,
   type StudentSession,
 } from "@/lib/session/student-session";
+import MorphButton from "../../components/morph-button";
+import StudentHeader, { OfflineNotice } from "../../components/student-header";
+import { USMFooter } from "../../components/usm-brand";
 
 /**
  * My activities (T4.3 queue, F3 card list): icon cards, one tap to play.
@@ -73,109 +75,131 @@ export default function ActivitiesPage() {
 
   if (!session) {
     return (
-      <main className="flex min-h-screen items-center justify-center bg-sky-100">
-        <p className="text-xl font-semibold text-slate-700">Loading…</p>
+      <main className="bp-sky-page flex min-h-screen items-center justify-center">
+        <p className="text-xl font-extrabold text-slate-600">Loading…</p>
       </main>
     );
   }
 
+  const coverTints = [
+    "bg-sky-50 ring-sky-100",
+    "bg-amber-50 ring-amber-100",
+    "bg-emerald-50 ring-emerald-100",
+    "bg-violet-50 ring-violet-100",
+    "bg-rose-50 ring-rose-100",
+  ];
+
   return (
-    <main className="flex min-h-screen flex-col gap-6 bg-gradient-to-b from-sky-100 via-white to-violet-100 p-4 md:p-8">
-      <header className="flex items-center gap-4">
-        <button
-          type="button"
-          onClick={() => router.push("/home")}
-          aria-label="Back to home"
-          className="flex min-h-16 min-w-16 items-center justify-center rounded-full bg-white/90 text-3xl text-slate-700 shadow active:scale-95"
-        >
-          <span aria-hidden>←</span>
-        </button>
-        <div className="flex items-center gap-3 rounded-3xl bg-white px-5 py-3 shadow">
-          <span className="text-4xl" aria-hidden>
-            {avatarEmoji(session.student.avatar)}
-          </span>
-          <span className="text-2xl font-bold text-slate-800">My activities</span>
-        </div>
-      </header>
+    <main className="bp-sky-page flex min-h-screen flex-col gap-5 px-4 pb-8 pt-2 md:px-8">
+      <StudentHeader
+        title="My activities"
+        subtitle="Pick a picture to play"
+        avatar={session.student.avatar}
+        backHref="/home"
+        trailing={
+          activities && activities.length > 0 ? (
+            <span className="bp-chip hidden bg-white/80 text-slate-600 shadow-sm sm:inline-flex">
+              {activities.length} games
+            </span>
+          ) : undefined
+        }
+      />
 
-      {offlineUsed && (
-        <p className="flex items-center justify-center gap-2 rounded-full bg-amber-100 px-5 py-2 text-base font-bold text-amber-800">
-          <span aria-hidden>📴</span>
-          Offline — these are your saved activities
-        </p>
-      )}
+      <div className="mx-auto flex w-full max-w-6xl flex-col gap-5">
+        {offlineUsed && <OfflineNotice>Offline — these are your saved activities</OfflineNotice>}
 
-      {error && (
-        <p className="rounded-2xl bg-rose-50 p-4 text-center text-lg font-semibold text-rose-600">
-          {error}
-        </p>
-      )}
-
-      {activities === null && !error && (
-        <p className="text-center text-xl font-semibold text-slate-600">Loading activities…</p>
-      )}
-
-      {activities !== null && activities.length === 0 && (
-        <div className="flex flex-col items-center gap-4 py-16 text-center">
-          <span className="text-7xl" aria-hidden>
-            🌤️
-          </span>
-          <p className="text-xl font-semibold text-slate-600">
-            Nothing here yet. Your teacher will add something soon!
+        {error && (
+          <p role="alert" className="bp-card p-5 text-center text-lg font-bold text-rose-600">
+            {error}
           </p>
-        </div>
-      )}
+        )}
 
-      {activities !== null && activities.length > 0 && (
-        <section className="grid grid-cols-2 gap-4 md:grid-cols-3 md:gap-6">
-          {activities.map((activity) => (
-            <button
-              key={activity.assignmentId}
-              type="button"
-              onClick={() => router.push(`/home/activities/${activity.assignmentId}`)}
-              aria-label={`Play ${activity.titleEn}`}
-              className="flex min-h-48 flex-col items-center justify-center gap-3 rounded-[1.75rem] bg-white p-5 shadow-lg shadow-sky-900/10 transition active:scale-95 md:min-h-56"
-            >
-              {activity.coverImageUrl ? (
-                <Image
-                  src={activity.coverImageUrl}
-                  alt=""
-                  width={120}
-                  height={120}
-                  unoptimized
-                  className="h-24 w-24 object-contain md:h-28 md:w-28"
-                />
-              ) : (
-                <span className="text-6xl" aria-hidden>
-                  🧩
-                </span>
-              )}
-              <span className="text-center text-base font-bold text-slate-700">
-                {activity.titleEn}
-              </span>
-              <span className="flex items-center gap-2 rounded-full bg-emerald-100 px-4 py-2 text-sm font-bold text-emerald-700">
-                <span aria-hidden>▶</span> Play
-              </span>
-              {activity.bestStars > 0 && (
-                <span
-                  className="flex items-center gap-0.5 text-lg"
-                  aria-label={`${activity.bestStars} of 3 stars`}
+        {activities === null && !error && (
+          <section className="grid grid-cols-2 gap-4 md:grid-cols-3 md:gap-6" aria-label="Loading activities">
+            {[0, 1, 2, 3, 4, 5].map((key) => (
+              <div key={key} className="bp-card flex min-h-56 animate-pulse flex-col items-center justify-center gap-4 p-5">
+                <span className="h-20 w-20 rounded-2xl bg-slate-200/80" />
+                <span className="h-4 w-24 rounded-full bg-slate-200/80" />
+                <span className="h-12 w-28 rounded-full bg-slate-200/80" />
+              </div>
+            ))}
+          </section>
+        )}
+
+        {activities !== null && activities.length === 0 && (
+          <div className="bp-card bp-rise flex flex-col items-center gap-4 p-10 text-center">
+            <span className="text-7xl" aria-hidden>
+              🌤️
+            </span>
+            <p className="text-xl font-bold text-slate-600">
+              Nothing here yet. Your teacher will add something soon!
+            </p>
+          </div>
+        )}
+
+        {activities !== null && activities.length > 0 && (
+          <section className="bp-stagger grid grid-cols-2 gap-4 md:grid-cols-3 md:gap-6">
+            {activities.map((activity, index) => (
+              <article
+                key={activity.assignmentId}
+                className="bp-card bp-card-hover flex min-h-56 flex-col items-center justify-between gap-3 p-5 text-center md:min-h-64"
+              >
+                <div
+                  className={`flex h-24 w-24 items-center justify-center rounded-[1.6rem] ring-4 md:h-28 md:w-28 ${
+                    coverTints[index % coverTints.length]
+                  }`}
                 >
-                  {[1, 2, 3].map((star) => (
-                    <span
-                      key={star}
-                      aria-hidden
-                      className={star <= activity.bestStars ? "" : "opacity-25 grayscale"}
-                    >
-                      ⭐
+                  {activity.coverImageUrl ? (
+                    <Image
+                      src={activity.coverImageUrl}
+                      alt=""
+                      width={120}
+                      height={120}
+                      unoptimized
+                      className="h-20 w-20 object-contain md:h-24 md:w-24"
+                    />
+                  ) : (
+                    <span className="text-6xl" aria-hidden>
+                      🧩
                     </span>
-                  ))}
-                </span>
-              )}
-            </button>
-          ))}
-        </section>
-      )}
+                  )}
+                </div>
+
+                <div className="flex flex-col items-center gap-1">
+                  <h2 className="text-base font-extrabold leading-tight text-slate-800">
+                    {activity.titleEn}
+                  </h2>
+                  <span
+                    className="flex items-center gap-0.5 text-lg"
+                    aria-label={`${activity.bestStars} of 3 stars`}
+                  >
+                    {[1, 2, 3].map((star) => (
+                      <span
+                        key={star}
+                        aria-hidden
+                        className={star <= activity.bestStars ? "" : "opacity-25 grayscale"}
+                      >
+                        ⭐
+                      </span>
+                    ))}
+                  </span>
+                </div>
+
+                <MorphButton
+                  variant={index % 2 === 0 ? "primary" : "mint"}
+                  size="md"
+                  onClick={() => router.push(`/home/activities/${activity.assignmentId}`)}
+                  ariaLabel={`Play ${activity.titleEn}`}
+                >
+                  <span aria-hidden>▶</span> {activity.bestStars > 0 ? "Again" : "Play"}
+                </MorphButton>
+              </article>
+            ))}
+          </section>
+        )}
+
+        <USMFooter className="pt-2" />
+      </div>
     </main>
   );
 }

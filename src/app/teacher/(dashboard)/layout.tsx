@@ -2,12 +2,13 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import {
   clearStaffSession,
   getStaffSession,
   type StaffSession,
 } from "@/lib/staff-session";
+import { USMBrand, USMFooter } from "../../components/usm-brand";
 
 /**
  * Teacher dashboard shell (T2.1). Every page under /teacher except the login
@@ -20,12 +21,21 @@ import {
 
 const EXPIRY_CHECK_MS = 15_000;
 
+const NAV = [
+  { href: "/teacher", label: "Overview" },
+  { href: "/teacher/classes", label: "Classes" },
+  { href: "/teacher/assignments", label: "Assign" },
+  { href: "/teacher/reports", label: "Reports" },
+  { href: "/teacher/content", label: "Content" },
+];
+
 export default function TeacherDashboardLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
   const router = useRouter();
+  const pathname = usePathname();
   const [staff, setStaff] = useState<StaffSession | null>(null);
 
   useEffect(() => {
@@ -54,62 +64,76 @@ export default function TeacherDashboardLayout({
 
   if (!staff) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-slate-100">
-        <p className="text-xl font-semibold text-slate-700">Loading…</p>
+      <div className="bp-sky-page flex min-h-screen items-center justify-center">
+        <p className="text-xl font-extrabold text-slate-600">Loading…</p>
       </div>
     );
   }
 
+  const initials = staff.user.name
+    .split(" ")
+    .map((part) => part[0])
+    .join("")
+    .slice(0, 2)
+    .toUpperCase();
+
+  const navItems = staff.user.role === "admin" ? [...NAV, { href: "/teacher/teachers", label: "Teachers" }] : NAV;
+
   return (
-    <div className="flex min-h-screen flex-col bg-slate-100">
-      <header className="flex flex-wrap items-center justify-between gap-4 bg-sky-900 px-6 py-4 text-white">
-        <div className="flex items-center gap-6">
-          <Link href="/teacher" className="text-lg font-bold">
-            BrightPath · Teacher
-          </Link>
-          <nav className="flex items-center gap-4 text-sm font-semibold">
-            <Link href="/teacher" className="text-sky-100 transition hover:text-white">
-              Overview
-            </Link>
-            <Link href="/teacher/classes" className="text-sky-100 transition hover:text-white">
-              Classes
-            </Link>
-            <Link
-              href="/teacher/assignments"
-              className="text-sky-100 transition hover:text-white"
+    <div className="bp-sky-page flex min-h-screen flex-col">
+      <header className="sticky top-0 z-30 bg-gradient-to-r from-indigo-900 via-sky-800 to-sky-700 text-white shadow-lg shadow-sky-900/20">
+        <div className="mx-auto flex w-full max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3 md:px-6">
+          <USMBrand tone="light" compact />
+          <div className="flex items-center gap-3">
+            <span className="flex items-center gap-2 rounded-full bg-white/10 py-1 pl-1 pr-3">
+              <span className="flex h-9 w-9 items-center justify-center rounded-full bg-amber-300 text-sm font-extrabold text-indigo-900">
+                {initials || "T"}
+              </span>
+              <span className="text-sm font-bold">
+                {staff.user.name}
+                <span className="ml-1 font-medium text-sky-100/70">({staff.user.role})</span>
+              </span>
+            </span>
+            <button
+              type="button"
+              onClick={signOut}
+              className="min-h-10 rounded-full bg-white/10 px-4 text-sm font-bold text-white transition hover:bg-rose-500 active:scale-95"
             >
-              Assign
-            </Link>
-            <Link href="/teacher/reports" className="text-sky-100 transition hover:text-white">
-              Reports
-            </Link>
-            <Link href="/teacher/content" className="text-sky-100 transition hover:text-white">
-              Content
-            </Link>
-            {staff.user.role === "admin" && (
+              Sign out
+            </button>
+          </div>
+        </div>
+
+        <nav
+          aria-label="Teacher sections"
+          className="mx-auto flex w-full max-w-7xl items-center gap-1 overflow-x-auto px-3 pb-2 md:px-5"
+        >
+          {navItems.map((item) => {
+            const active =
+              item.href === "/teacher"
+                ? pathname === "/teacher"
+                : pathname.startsWith(item.href);
+            return (
               <Link
-                href="/teacher/teachers"
-                className="text-sky-100 transition hover:text-white"
+                key={item.href}
+                href={item.href}
+                aria-current={active ? "page" : undefined}
+                className={`whitespace-nowrap rounded-full px-4 py-2 text-sm font-bold transition ${
+                  active
+                    ? "bg-white text-indigo-900 shadow"
+                    : "text-sky-100/85 hover:bg-white/10 hover:text-white"
+                }`}
               >
-                Teachers
+                {item.label}
               </Link>
-            )}
-          </nav>
-        </div>
-        <div className="flex items-center gap-4">
-          <span className="text-sm text-sky-100">
-            {staff.user.name} ({staff.user.role})
-          </span>
-          <button
-            type="button"
-            onClick={signOut}
-            className="min-h-10 rounded-xl bg-rose-600 px-5 text-sm font-bold text-white transition active:scale-95"
-          >
-            Sign out
-          </button>
-        </div>
+            );
+          })}
+        </nav>
       </header>
-      <main className="flex-1 p-6">{children}</main>
+
+      <main className="mx-auto w-full max-w-7xl flex-1 p-4 md:p-6">{children}</main>
+
+      <USMFooter className="px-4 pb-5 pt-2" />
     </div>
   );
 }

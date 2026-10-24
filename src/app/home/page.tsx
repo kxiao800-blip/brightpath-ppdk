@@ -17,6 +17,8 @@ import {
   studentFetch,
   type StudentSession,
 } from "@/lib/session/student-session";
+import MorphButton from "../components/morph-button";
+import { USMBrand, USMFooter } from "../components/usm-brand";
 
 /**
  * Student home (F3, T5.1): exactly two picture-first actions, each far larger
@@ -80,58 +82,91 @@ export default function HomePage() {
 
   if (!ready || !session) {
     return (
-      <main className="flex min-h-screen items-center justify-center bg-sky-100">
-        <p className="text-xl font-semibold text-slate-700">Loading…</p>
+      <main className="bp-sky-page flex min-h-screen items-center justify-center">
+        <p className="text-xl font-extrabold text-slate-600">Loading…</p>
       </main>
     );
   }
 
   return (
-    <main className="flex min-h-screen flex-col items-center justify-center gap-10 bg-gradient-to-b from-sky-100 via-white to-violet-100 p-8">
-      <div className="flex items-center gap-4 rounded-3xl bg-white px-8 py-4 shadow">
-        <span className="text-6xl" aria-hidden>
-          {avatarEmoji(session.student.avatar)}
-        </span>
-        <span className="text-3xl font-bold text-slate-800">
-          Hi, {session.student.displayName}!
-        </span>
-      </div>
+    <main className="bp-sky-page min-h-screen px-4 py-6 md:px-8">
+      <div className="mx-auto flex w-full max-w-5xl flex-col gap-6">
+        <header className="flex items-center justify-between gap-4">
+          <USMBrand compact />
+          <span className="bp-chip bg-white/80 text-slate-600 shadow-sm">
+            <span aria-hidden>🎒</span> My space
+          </span>
+        </header>
 
-      {offlineUsed && (
-        <p className="flex items-center gap-2 rounded-full bg-amber-100 px-5 py-2 text-base font-bold text-amber-800">
-          <span aria-hidden>📴</span>
-          Offline — showing your saved work
-        </p>
-      )}
-
-      <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
-        <button
-          type="button"
-          onClick={() => router.push("/home/activities")}
-          aria-label="Open my activities"
-          className="flex min-h-36 min-w-56 flex-col items-center justify-center gap-3 rounded-3xl bg-white text-6xl shadow-lg shadow-sky-900/10 transition active:scale-95"
-        >
-          <span aria-hidden>🎮</span>
-          <span className="text-xl font-bold text-slate-700">My activities</span>
-        </button>
-        <button
-          type="button"
-          onClick={() => router.push("/home/progress")}
-          aria-label="Open my stars"
-          className="flex min-h-36 min-w-56 flex-col items-center justify-center gap-3 rounded-3xl bg-white text-6xl shadow-lg shadow-sky-900/10 transition active:scale-95"
-        >
-          <span aria-hidden>⭐</span>
-          <span className="text-xl font-bold text-slate-700">My stars</span>
+        <section className="bp-card bp-rise flex flex-col items-center gap-4 p-6 text-center sm:flex-row sm:text-left">
+          <span className="flex h-24 w-24 shrink-0 items-center justify-center rounded-[2rem] bg-amber-50 text-6xl ring-4 ring-amber-200">
+            <span aria-hidden>{avatarEmoji(session.student.avatar)}</span>
+          </span>
+          <div className="min-w-0 flex-1">
+            <h1 className="truncate text-3xl font-extrabold tracking-tight text-slate-800">
+              Hi, {session.student.displayName}!
+            </h1>
+            <p className="mt-1 text-lg font-medium text-slate-500">
+              What would you like to do today?
+            </p>
+          </div>
           <span
             aria-label={totalStars === null ? "Star count loading" : `${totalStars} stars`}
-            className="flex items-center gap-1 rounded-full bg-amber-100 px-4 py-1 text-lg font-extrabold text-amber-700"
+            className="bp-chip bg-amber-100 px-5 py-2 text-lg text-amber-800"
           >
             <span aria-hidden>⭐</span>
-            {totalStars === null ? "—" : totalStars}
+            <span className="text-3xl font-extrabold">{totalStars === null ? "—" : totalStars}</span>
           </span>
-        </button>
+        </section>
+
+        {offlineUsed && (
+          <p className="bp-banner flex items-center justify-center gap-2 rounded-full bg-amber-100 px-5 py-2 text-base font-bold text-amber-800">
+            <span aria-hidden>📴</span>
+            Offline — showing your saved work
+          </p>
+        )}
+
+        <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
+          <section className="bp-card bp-card-hover bp-rise flex min-h-72 flex-col items-center justify-center gap-3 p-7 text-center">
+            <span className="bp-float text-7xl" aria-hidden>
+              🎮
+            </span>
+            <h2 className="text-2xl font-extrabold text-slate-800">My activities</h2>
+            <p className="text-base font-semibold text-slate-500">
+              Pictures, words, sounds and puzzles
+            </p>
+            <MorphButton
+              variant="primary"
+              onClick={() => router.push("/home/activities")}
+              ariaLabel="Open my activities"
+            >
+              <span aria-hidden>▶</span> Play
+            </MorphButton>
+          </section>
+
+          <section className="bp-card bp-card-hover bp-rise flex min-h-72 flex-col items-center justify-center gap-3 p-7 text-center">
+            <span className="bp-float-slow text-7xl" aria-hidden>
+              ⭐
+            </span>
+            <h2 className="text-2xl font-extrabold text-slate-800">My stars</h2>
+            <p className="text-base font-semibold text-slate-500">
+              {totalStars === null
+                ? "See the badges you have collected"
+                : `${totalStars} ${totalStars === 1 ? "star" : "stars"} collected`}
+            </p>
+            <MorphButton
+              variant="sun"
+              onClick={() => router.push("/home/progress")}
+              ariaLabel="Open my stars"
+            >
+              <span aria-hidden>👀</span> See my stars
+            </MorphButton>
+          </section>
+        </div>
+
+        {/* Student UI has no logout/unbind entry (PRD F1). */}
+        <USMFooter className="pb-4 pt-2" />
       </div>
-      {/* Student UI has no logout/unbind entry (PRD F1). */}
     </main>
   );
 }

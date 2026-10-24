@@ -351,7 +351,7 @@ export default function ActivityPlayerPage() {
 
   if (status === "loading") {
     return (
-      <main className="flex min-h-screen items-center justify-center bg-sky-100">
+      <main className="bp-sky-page flex min-h-screen items-center justify-center">
         <p className="text-2xl font-bold text-slate-700">Getting ready…</p>
       </main>
     );
@@ -359,7 +359,7 @@ export default function ActivityPlayerPage() {
 
   if (status === "error" || !runner) {
     return (
-      <main className="flex min-h-screen flex-col items-center justify-center gap-8 bg-sky-100 p-8 text-center">
+      <main className="bp-sky-page flex min-h-screen flex-col items-center justify-center gap-8 p-8 text-center">
         <span className="text-6xl" aria-hidden>
           🧭
         </span>
@@ -379,7 +379,7 @@ export default function ActivityPlayerPage() {
   const total = view.progress.total;
 
   return (
-    <main className="relative flex min-h-screen flex-col gap-4 bg-gradient-to-b from-sky-100 via-white to-violet-100 p-4 md:gap-6 md:p-8">
+    <main className="bp-sky-page relative flex min-h-screen flex-col gap-4 p-4 md:gap-6 md:p-8">
       <p className="sr-only" role="status" aria-live="polite">
         {result
           ? "Activity complete"

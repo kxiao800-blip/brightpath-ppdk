@@ -2,6 +2,255 @@
 
 /* BrightPath PPDK global styles */
 
+/* ------------------------------------------------------------------ */
+/* Design tokens                                                        */
+/*                                                                      */
+/* Calm, high-contrast colours for special-needs learners: soft sky and */
+/* cream backgrounds, deep ink text, one warm accent (USM gold) for     */
+/* actions. Every interactive element keeps a 64px touch target.        */
+/* ------------------------------------------------------------------ */
+:root {
+  --bp-ink: #0f172a;
+  --bp-muted: #475569;
+  --bp-sky: #0ea5e9;
+  --bp-indigo: #4338ca;
+  --bp-sun: #fbbf24;
+  --bp-mint: #34d399;
+  --bp-cream: #fff8ec;
+  --bp-surface: rgba(255, 255, 255, 0.94);
+}
+
+html {
+  -webkit-tap-highlight-color: transparent;
+  scroll-behavior: smooth;
+}
+
+body {
+  font-family: "Segoe UI Variable Display", "Segoe UI", system-ui, -apple-system,
+    "Trebuchet MS", "Noto Sans", sans-serif;
+  background-color: #f6fbff;
+  color: var(--bp-ink);
+}
+
+button {
+  touch-action: manipulation;
+}
+
+:focus-visible {
+  outline: 4px solid #fbbf24;
+  outline-offset: 3px;
+  border-radius: 0.75rem;
+}
+
+::selection {
+  background: #fde68a;
+  color: #1e293b;
+}
+
+/* Soft layered sky used by every child-facing page. */
+.bp-sky-page {
+  background-image:
+    radial-gradient(1100px 560px at 8% -8%, #dbeafe 0%, transparent 58%),
+    radial-gradient(820px 480px at 100% 0%, #ede9fe 0%, transparent 52%),
+    radial-gradient(700px 420px at 50% 110%, #fef3c7 0%, transparent 55%),
+    linear-gradient(180deg, #f9fdff 0%, #eff8ff 58%, #fdf9ff 100%);
+}
+
+.bp-card {
+  border-radius: 1.75rem;
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  background: var(--bp-surface);
+  box-shadow: 0 18px 42px -20px rgba(15, 23, 42, 0.28);
+  backdrop-filter: blur(6px);
+}
+
+.bp-card-soft {
+  border-radius: 1.5rem;
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  background: rgba(255, 255, 255, 0.72);
+}
+
+.bp-card-hover {
+  transition: transform 0.22s ease, box-shadow 0.22s ease;
+}
+
+.bp-card-hover:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 26px 52px -22px rgba(15, 23, 42, 0.34);
+}
+
+.bp-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  border-radius: 9999px;
+  padding: 0.4rem 0.9rem;
+  font-size: 0.85rem;
+  font-weight: 800;
+}
+
+.bp-input {
+  width: 100%;
+  min-height: 3.5rem;
+  border-radius: 1rem;
+  border: 2px solid #cbd5e1;
+  background: #ffffff;
+  padding: 0.85rem 1rem;
+  font-size: 1.05rem;
+  color: var(--bp-ink);
+  transition: border-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.bp-input:focus {
+  border-color: #0ea5e9;
+  outline: none;
+  box-shadow: 0 0 0 4px rgba(14, 165, 233, 0.18);
+}
+
+.bp-label {
+  font-size: 0.8rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #475569;
+}
+
+/* Entrance / ambience ------------------------------------------------ */
+.bp-rise {
+  animation: bp-rise 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.bp-stagger > * {
+  animation: bp-rise 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.bp-stagger > *:nth-child(1) { animation-delay: 0.02s; }
+.bp-stagger > *:nth-child(2) { animation-delay: 0.06s; }
+.bp-stagger > *:nth-child(3) { animation-delay: 0.1s; }
+.bp-stagger > *:nth-child(4) { animation-delay: 0.14s; }
+.bp-stagger > *:nth-child(5) { animation-delay: 0.18s; }
+.bp-stagger > *:nth-child(6) { animation-delay: 0.22s; }
+.bp-stagger > *:nth-child(7) { animation-delay: 0.26s; }
+.bp-stagger > *:nth-child(8) { animation-delay: 0.3s; }
+.bp-stagger > *:nth-child(9) { animation-delay: 0.34s; }
+.bp-stagger > *:nth-child(10) { animation-delay: 0.38s; }
+.bp-stagger > *:nth-child(11) { animation-delay: 0.42s; }
+.bp-stagger > *:nth-child(12) { animation-delay: 0.46s; }
+
+.bp-float {
+  animation: bp-float 5s ease-in-out infinite;
+}
+
+.bp-float-slow {
+  animation: bp-float 7s ease-in-out infinite;
+}
+
+/* Morph button ------------------------------------------------------- */
+.bp-morph.is-morphing {
+  animation: bp-morph 0.62s cubic-bezier(0.22, 0.9, 0.24, 1) forwards;
+}
+
+.bp-morph-content {
+  transition: opacity 0.14s ease;
+}
+
+.bp-morph-content-hidden {
+  opacity: 0;
+}
+
+.bp-morph-burst {
+  position: absolute;
+  inset: 0;
+  border-radius: 9999px;
+}
+
+.bp-morph-ring {
+  position: absolute;
+  inset: -6px;
+  border-radius: 9999px;
+  border: 4px solid rgba(255, 255, 255, 0.9);
+  animation: bp-ring 0.72s ease-out forwards;
+}
+
+.bp-morph-dot,
+.bp-morph-star {
+  animation: bp-confetti-ring 0.78s cubic-bezier(0.16, 0.72, 0.28, 1) forwards;
+}
+
+.bp-morph-star {
+  transform-origin: center;
+  font-size: 0.85rem;
+  line-height: 1;
+}
+
+/* Calm, reusable page transitions for cards and status banners. */
+.bp-banner {
+  animation: bp-pop 0.35s ease-out both;
+}
+
+@keyframes bp-rise {
+  from {
+    opacity: 0;
+    transform: translateY(16px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes bp-float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-10px);
+  }
+}
+
+@keyframes bp-morph {
+  0% {
+    width: var(--bp-pill-w, 18rem);
+    min-height: var(--bp-pill-h, 4rem);
+  }
+  100% {
+    width: var(--bp-pill-h, 4rem);
+    min-height: var(--bp-pill-h, 4rem);
+    padding-left: 0;
+    padding-right: 0;
+  }
+}
+
+@keyframes bp-ring {
+  0% {
+    opacity: 0;
+    transform: scale(0.82);
+  }
+  30% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.55);
+  }
+}
+
+@keyframes bp-confetti-ring {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) rotate(var(--bp-angle)) translateX(0) scale(0.35);
+  }
+  18% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) rotate(var(--bp-angle))
+      translateX(var(--bp-distance, 76px)) scale(1);
+  }
+}
+
 /* Playful motion used by the activity player (PRD F4 immediate feedback,
    F5 celebration). Kept tiny and GPU-friendly. */
 @keyframes brightpath-wiggle {
@@ -112,12 +361,29 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
   .animate-wiggle,
   .animate-pop,
   .animate-glow,
   .animate-confetti,
   .animate-burst,
-  .animate-cheer {
+  .animate-cheer,
+  .bp-rise,
+  .bp-stagger > *,
+  .bp-float,
+  .bp-float-slow,
+  .bp-banner,
+  .bp-morph.is-morphing,
+  .bp-morph-ring,
+  .bp-morph-dot,
+  .bp-morph-star {
     animation: none;
+  }
+
+  .bp-card-hover:hover {
+    transform: none;
   }
 }

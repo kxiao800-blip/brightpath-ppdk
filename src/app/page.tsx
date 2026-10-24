@@ -10,6 +10,8 @@ import {
   storeSession,
   type StudentSession,
 } from "@/lib/session/student-session";
+import MorphButton from "./components/morph-button";
+import { USMBrand, USMFooter } from "./components/usm-brand";
 
 /**
  * Login page = app root (PRD F2: the ONLY daily entry). Every app start
@@ -60,85 +62,114 @@ export default function LoginPage() {
   }, []);
 
   return (
-    <main className="flex min-h-screen flex-col items-center justify-center bg-sky-100 p-8">
-      {phase === "loading" && (
-        <div className="flex flex-col items-center gap-4">
-          <span className="text-6xl" aria-hidden>
-            🌈
-          </span>
-          <p className="text-xl font-semibold text-slate-700">BrightPath…</p>
-        </div>
-      )}
+    <main className="bp-sky-page relative flex min-h-screen flex-col items-center justify-center overflow-hidden px-5 pb-24 pt-10">
+      {/* Quiet, non-interactive ambience. Hidden from assistive tech. */}
+      <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
+        <span className="bp-float absolute left-[8%] top-[12%] h-24 w-24 rounded-[2rem] bg-white/50 blur-sm" />
+        <span className="bp-float-slow absolute right-[10%] top-[18%] h-16 w-16 rounded-full bg-amber-200/60" />
+        <span className="bp-float absolute bottom-[14%] left-[16%] h-12 w-12 rotate-12 rounded-2xl bg-emerald-200/60" />
+        <span className="bp-float-slow absolute bottom-[20%] right-[14%] h-20 w-20 rounded-[2rem] bg-sky-200/50" />
+      </div>
 
-      {phase === "ready" && session && (
-        <div className="flex flex-col items-center gap-10">
-          <h1 className="text-2xl font-bold text-slate-800">Hello! Who is learning today?</h1>
-          {session.offline && (
-            <p className="flex items-center gap-2 rounded-full bg-amber-100 px-5 py-2 text-base font-bold text-amber-800">
-              <span aria-hidden>📴</span>
-              Offline — your saved activities are ready
-            </p>
-          )}
-          <button
-            type="button"
-            onClick={() => router.push("/home")}
-            aria-label={`Log in as ${session.student.displayName}`}
-            className="flex min-h-40 min-w-40 flex-col items-center justify-center gap-3 rounded-3xl bg-white px-10 py-8 text-7xl shadow-lg shadow-sky-900/10 transition active:scale-95"
-          >
-            <span aria-hidden>{avatarEmoji(session.student.avatar)}</span>
-            <span className="text-3xl font-bold text-slate-800">
-              {session.student.displayName}
+      <div className="relative z-10 flex w-full max-w-xl flex-col items-center gap-7">
+        <USMBrand className="bp-rise" />
+
+        {phase === "loading" && (
+          <div className="flex flex-col items-center gap-4 py-16">
+            <span className="bp-float text-6xl" aria-hidden>
+              🌈
             </span>
-          </button>
-        </div>
-      )}
+            <p className="text-xl font-extrabold text-slate-700">BrightPath…</p>
+          </div>
+        )}
 
-      {phase === "unbound" && (
-        <div className="flex flex-col items-center gap-6 text-center">
-          <span className="text-6xl" aria-hidden>
-            📱
-          </span>
-          <h1 className="text-2xl font-bold text-slate-800">This device is not set up yet</h1>
-          <p className="max-w-md text-slate-600">
-            Ask your teacher to help you set up this tablet for learning.
-          </p>
-          <button
-            type="button"
-            onClick={() => router.push("/bind")}
-            className="min-h-24 rounded-2xl bg-sky-600 px-10 text-2xl font-bold text-white shadow-lg transition active:scale-95"
-          >
-            Set up this device
-          </button>
-        </div>
-      )}
+        {phase === "ready" && session && (
+          <>
+            <h1 className="bp-rise text-center text-2xl font-extrabold tracking-tight text-slate-800 sm:text-3xl">
+              Hello! Who is learning today?
+            </h1>
 
-      {phase === "offline" && (
-        <div className="flex flex-col items-center gap-6 text-center">
-          <span className="text-6xl" aria-hidden>
-            📡
-          </span>
-          <h1 className="text-2xl font-bold text-slate-800">Can&apos;t reach the school server</h1>
-          <p className="max-w-md text-slate-600">
-            Please check the internet connection, then try again.
-          </p>
-          <button
-            type="button"
-            onClick={() => router.refresh()}
-            className="min-h-16 rounded-2xl bg-sky-600 px-8 text-xl font-bold text-white shadow transition active:scale-95"
-          >
-            Try again
-          </button>
-        </div>
-      )}
+            {session.offline && (
+              <p className="bp-banner flex items-center gap-2 rounded-full bg-amber-100 px-5 py-2 text-base font-bold text-amber-800">
+                <span aria-hidden>📴</span>
+                Offline — your saved activities are ready
+              </p>
+            )}
+
+            <div className="bp-card bp-rise w-full p-6 sm:p-8">
+              <div className="flex justify-center">
+                <MorphButton
+                  variant="sun"
+                  size="lg"
+                  fullWidth
+                  onClick={() => router.push("/home")}
+                  ariaLabel={`Log in as ${session.student.displayName}`}
+                  className="!min-h-28 !px-6"
+                >
+                  <span className="text-5xl sm:text-6xl" aria-hidden>
+                    {avatarEmoji(session.student.avatar)}
+                  </span>
+                  <span className="truncate text-3xl font-extrabold text-slate-900">
+                    {session.student.displayName}
+                  </span>
+                  <span className="ml-1 rounded-full bg-white/70 px-3 py-1 text-sm font-extrabold text-slate-700">
+                    Start
+                  </span>
+                </MorphButton>
+              </div>
+              <p className="mt-4 text-center text-base font-semibold text-slate-500">
+                Tap your picture to start learning
+              </p>
+            </div>
+
+            <USMFooter />
+          </>
+        )}
+
+        {phase === "unbound" && (
+          <div className="bp-card bp-rise flex w-full flex-col items-center gap-5 p-8 text-center">
+            <span className="text-6xl" aria-hidden>
+              📱
+            </span>
+            <h1 className="text-2xl font-extrabold text-slate-800">This tablet is new</h1>
+            <p className="max-w-md text-lg font-medium text-slate-600">
+              Ask your teacher to help you set it up for learning.
+            </p>
+            <MorphButton variant="primary" onClick={() => router.push("/bind")}>
+              Set up this device
+            </MorphButton>
+            <USMFooter />
+          </div>
+        )}
+
+        {phase === "offline" && (
+          <div className="bp-card bp-rise flex w-full flex-col items-center gap-5 p-8 text-center">
+            <span className="text-6xl" aria-hidden>
+              📡
+            </span>
+            <h1 className="text-2xl font-extrabold text-slate-800">The school is not answering</h1>
+            <p className="max-w-md text-lg font-medium text-slate-600">
+              Check the internet, then try again.
+            </p>
+            <MorphButton variant="primary" onClick={() => router.refresh()}>
+              Try again
+            </MorphButton>
+            <USMFooter />
+          </div>
+        )}
+      </div>
 
       {/* Adult gate: small, always the only other entry (PRD F2). */}
       <button
         type="button"
         onClick={() => router.push("/teacher/login")}
         aria-label="Teacher entrance"
-        className="absolute bottom-6 right-6 flex min-h-16 min-w-16 items-center justify-center rounded-full bg-white/80 text-2xl shadow"
+        className="absolute bottom-5 right-5 z-10 flex min-h-16 min-w-16 flex-col items-center justify-center rounded-full bg-white/80 px-3 text-2xl shadow-md shadow-sky-900/10 backdrop-blur transition hover:bg-white active:scale-95"
       >
         <span aria-hidden>👩‍🏫</span>
+        <span className="text-[10px] font-extrabold uppercase tracking-wide text-slate-500">
+          Teacher
+        </span>
       </button>
     </main>
   );

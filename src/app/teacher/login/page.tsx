@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { saveStaffSession } from "@/lib/staff-session";
+import { USMBrand, USMFooter } from "../../components/usm-brand";
 
 /**
  * Teacher login (adult gate, F2/T2.1 minimal). Successful login stores the
@@ -50,46 +51,96 @@ export default function TeacherLoginPage() {
   }
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-slate-100 p-8">
-      <div className="flex w-full max-w-sm flex-col gap-5 rounded-3xl bg-white p-8 shadow-lg">
-        <h1 className="text-center text-2xl font-bold text-slate-800">Teacher sign in</h1>
-        <input
-          type="email"
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-          placeholder="Email"
-          autoComplete="off"
-          className="rounded-xl border-2 border-slate-300 px-4 py-3 text-lg focus:border-sky-500 focus:outline-none"
-        />
-        <input
-          type="password"
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          placeholder="Password"
-          autoComplete="off"
-          className="rounded-xl border-2 border-slate-300 px-4 py-3 text-lg focus:border-sky-500 focus:outline-none"
-        />
-        <button
-          type="button"
-          disabled={busy || !email || !password}
-          onClick={submit}
-          className="min-h-14 rounded-xl bg-sky-700 text-lg font-bold text-white transition active:scale-95 disabled:opacity-40"
-        >
-          {busy ? "Signing in…" : "Sign in"}
-        </button>
-        <button
-          type="button"
-          onClick={() => router.replace("/")}
-          className="min-h-10 rounded-xl text-sm font-semibold text-slate-500 transition hover:text-slate-700"
-        >
-          Back to student login
-        </button>
-        {error && (
-          <p role="alert" className="rounded-xl bg-rose-100 px-4 py-3 text-center text-rose-700">
-            {error}
-          </p>
-        )}
+    <main className="bp-sky-page flex min-h-screen flex-col items-center justify-center gap-6 px-5 py-8">
+      <div className="bp-card bp-rise grid w-full max-w-4xl overflow-hidden md:grid-cols-[1.05fr_1fr]">
+        <aside className="hidden flex-col justify-between gap-8 bg-gradient-to-br from-indigo-800 via-sky-700 to-sky-500 p-9 text-white md:flex">
+          <USMBrand tone="light" />
+          <div>
+            <p className="text-xs font-bold uppercase tracking-[0.2em] text-sky-100/80">
+              Teacher workspace
+            </p>
+            <h2 className="mt-2 text-3xl font-extrabold leading-tight">
+              Plan, assign and follow every child.
+            </h2>
+            <p className="mt-3 max-w-sm text-sm font-medium text-sky-100/85">
+              Classes, picture packs, reports and devices — all in one calm place
+              built with PPDK USM.
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2 text-xs font-bold text-sky-100/90">
+            <span className="rounded-full bg-white/15 px-3 py-1">Classes</span>
+            <span className="rounded-full bg-white/15 px-3 py-1">Assignments</span>
+            <span className="rounded-full bg-white/15 px-3 py-1">Reports</span>
+            <span className="rounded-full bg-white/15 px-3 py-1">Content</span>
+          </div>
+        </aside>
+
+        <div className="flex flex-col gap-4 p-7 sm:p-9">
+          <div className="md:hidden">
+            <USMBrand compact />
+          </div>
+          <div>
+            <h1 className="text-2xl font-extrabold tracking-tight text-slate-800">
+              Teacher sign in
+            </h1>
+            <p className="mt-1 text-sm font-medium text-slate-500">
+              Only staff accounts can enter this area.
+            </p>
+          </div>
+
+          <label className="mt-2">
+            <span className="bp-label">Email</span>
+            <input
+              type="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="teacher@school.test"
+              autoComplete="off"
+              className="bp-input mt-1"
+            />
+          </label>
+
+          <label>
+            <span className="bp-label">Password</span>
+            <input
+              type="password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder="Password"
+              autoComplete="off"
+              className="bp-input mt-1"
+            />
+          </label>
+
+          <button
+            type="button"
+            disabled={busy || !email || !password}
+            onClick={submit}
+            className="mt-1 min-h-16 rounded-full bg-gradient-to-br from-sky-500 to-indigo-600 text-lg font-extrabold text-white shadow-lg shadow-indigo-900/25 transition hover:-translate-y-0.5 active:translate-y-0 disabled:opacity-40"
+          >
+            {busy ? "Signing in…" : "Sign in"}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => router.replace("/")}
+            className="min-h-12 rounded-full text-sm font-bold text-slate-500 transition hover:text-slate-800"
+          >
+            ← Back to the child&apos;s tablet
+          </button>
+
+          {error && (
+            <p
+              role="alert"
+              className="bp-banner rounded-2xl bg-rose-100 px-4 py-3 text-center text-sm font-bold text-rose-700"
+            >
+              {error}
+            </p>
+          )}
+        </div>
       </div>
+
+      <USMFooter />
     </main>
   );
 }
