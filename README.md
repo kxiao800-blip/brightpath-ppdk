@@ -25,7 +25,7 @@ own activities, assign them, and read simple per-child reports.
 **Teacher dashboard**
 - Classes with human-friendly class codes, child profiles (name + avatar),
   tablet binding history, and admin-only teacher account management.
-- Activity authoring from a 25-picture self-drawn library, revisioned edits,
+- Activity authoring from a 69-picture bundled library, revisioned edits,
   and soft deletes that never rewrite a child's past history.
 - Assign to one child or a class; per-child report with current vs. answered
   revision, best stars, and full run history.
@@ -96,8 +96,9 @@ The integration suites talk to the real database and clean up after themselves.
 The app is a standard Next.js deployment and is designed for Vercel's free
 tier. Set `DATABASE_URL`, `DIRECT_URL` and `JWT_SECRET` in the project
 environment and apply migrations with `npm run db:setup` if needed. Preserve
-an existing database; seed only a new demo database. The built-in library uses
-self-drawn SVGs from `public/gallery`. For teacher uploads, connect a public
+an existing database; seed only a new demo database. The built-in library
+ships 69 classroom pictures under `public/gallery`; their origin and licence
+terms are recorded in `ATTRIBUTION.md`. For teacher uploads, connect a public
 Vercel Blob store and set the server-only `BLOB_READ_WRITE_TOKEN`. PNG, JPEG
 and WebP pictures up to 3 MB are supported, including offline course downloads.
 See `docs/DEPLOYMENT.md` for repository setup, deployment and acceptance steps.
@@ -134,7 +135,9 @@ since the first engine shipped. See `docs/evidence/T9.5-modularity.md` and
 
 ## Documentation
 
-- `docs/PRD-BrightPath-PPDK-v2.md` — product requirements
+- `docs/PRD-BrightPath-PPDK-v3.md` — product requirements
 - `docs/DEV-TASKS-BrightPath-PPDK.md` — milestone and task plan
+- `docs/SUBMISSION.md` — one-page submission note (contributions, access, URLs)
+- `ATTRIBUTION.md` — picture library origin and licence
 - `docs/evidence/` — acceptance evidence (security, performance, usability,
-  modularity, puzzle)
+  modularity, puzzle, gallery)
