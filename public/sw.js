@@ -11,7 +11,7 @@
  *  - the page can ask for extra URLs to be cached after download
  *    (T7.5 course download: pictures/audio of assigned activities).
  */
-const CACHE = "brightpath-shell-v4";
+const CACHE = "brightpath-shell-v5";
 const NETWORK_TIMEOUT_MS = 4000;
 
 const APP_SHELL = [
@@ -71,6 +71,9 @@ const APP_SHELL = [
   "/gallery/letter-a.svg",
   "/gallery/letter-b.svg",
   "/gallery/letter-c.svg",
+  "/gallery/letter-d.svg",
+  "/gallery/letter-e.svg",
+  "/gallery/letter-f.svg",
   "/gallery/lion.jpg",
   "/gallery/milk.jpg",
   "/gallery/mother.png",

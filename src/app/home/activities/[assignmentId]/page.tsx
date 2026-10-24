@@ -2,7 +2,7 @@
 
 import NextImage from "next/image";
 import { useParams, useRouter } from "next/navigation";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import { registerBuiltInEngines } from "@/engines";
 import { toEngineContent, type StudentActivityContent } from "@/engines/content";
 import { startEngine, type EngineRunner } from "@/engines/dispatcher";
@@ -60,6 +60,7 @@ export default function ActivityPlayerPage() {
     "idle",
   );
   const [speechNotice, setSpeechNotice] = useState<string | null>(null);
+  const [burstKey, setBurstKey] = useState(0);
 
   const timer = useRef<number | null>(null);
   const startedAt = useRef<number>(Date.now());
@@ -230,6 +231,23 @@ export default function ActivityPlayerPage() {
     speakPlan(plan.steps);
   }, []);
 
+  /**
+   * Speak one picture option's name without selecting it (the speaker badge
+   * on every card). Uses the same voice pipeline as the prompt.
+   */
+  const speakOption = useCallback(async (text: string | null | undefined) => {
+    if (!text || typeof window === "undefined" || !("speechSynthesis" in window)) return;
+    unlockAudio();
+    stopSpeech();
+    await waitForVoices();
+    const plan = buildSpeechPlan(
+      { textEn: text, textMs: null },
+      { english: true, malay: false },
+      {},
+    );
+    if (plan.steps.length > 0) speakPlan(plan.steps);
+  }, []);
+
   const takeTurn = useCallback(
     (answer: EngineAnswer, chosen: string) => {
       if (!runner || result) return;
@@ -252,16 +270,22 @@ export default function ActivityPlayerPage() {
       }
 
       setFeedback(turn.feedback);
-      if (turn.feedback.outcome === "correct") playCorrect();
-      else playWrong();
+      if (turn.feedback.outcome === "correct") {
+        playCorrect();
+        setBurstKey((key) => key + 1);
+      } else {
+        playWrong();
+      }
 
       if (timer.current !== null) window.clearTimeout(timer.current);
+      // A correct answer keeps the star burst on screen a little longer so a
+      // child actually notices the celebration before the next question.
       timer.current = window.setTimeout(
         () => {
           setFeedback(null);
           setChosenId(null);
         },
-        turn.feedback.outcome === "correct" ? 550 : 900,
+        turn.feedback.outcome === "correct" ? 1700 : 900,
       );
     },
     [result, runner, submitResult],
@@ -405,7 +429,7 @@ export default function ActivityPlayerPage() {
         <>
       {/* Prompt card: picture to match, a speaker to listen to, or objects to count. */}
       <section
-        className={`flex items-center justify-center rounded-[2rem] bg-white p-6 shadow-xl shadow-sky-900/10 transition ${
+        className={`relative flex items-center justify-center rounded-[2rem] bg-white p-6 shadow-xl shadow-sky-900/10 transition ${
           view.hintLevel === 1 ? "ring-8 ring-amber-300 ring-offset-4" : ""
         }`}
       >
@@ -471,6 +495,20 @@ export default function ActivityPlayerPage() {
             🖼️
           </span>
         )}
+
+        {view.promptMode !== "listen" && view.promptEn && (
+          <button
+            type="button"
+            onClick={() => {
+              unlockAudio();
+              void speakOption(view.promptEn);
+            }}
+            aria-label="Hear the word"
+            className="absolute right-4 top-4 flex h-12 w-12 items-center justify-center rounded-full bg-sky-100 text-2xl text-sky-700 shadow-sm transition active:scale-90"
+          >
+            <span aria-hidden>🔊</span>
+          </button>
+        )}
       </section>
 
       <section
@@ -483,15 +521,15 @@ export default function ActivityPlayerPage() {
           const chosenCorrect = isChosen && feedback?.outcome === "correct";
           const chosenWrong = isChosen && feedback?.outcome === "incorrect";
           const hinted = view.hintedOptionId === option.id;
+          const isNumber = Boolean(option.label && /^\d+$/.test(option.label));
+          const isWord = Boolean(
+            option.label && !isNumber && /^[A-Za-z0-9\s'-]+$/.test(option.label),
+          );
 
           return (
-            <button
+            <div
               key={option.id}
-              ref={index === 0 ? firstOptionRef : undefined}
-              type="button"
-              onClick={() => choose(option.id)}
-              aria-label={option.ariaLabel}
-              className={`flex min-h-40 flex-col items-center justify-center gap-2 rounded-[1.75rem] bg-white p-4 shadow-lg shadow-sky-900/10 transition active:scale-95 ${
+              className={`relative flex min-h-40 flex-col rounded-[1.75rem] bg-white shadow-lg shadow-sky-900/10 transition ${
                 chosenCorrect ? "scale-105 bg-emerald-50 ring-8 ring-emerald-400" : ""
               } ${chosenWrong ? "animate-wiggle bg-rose-50 ring-8 ring-rose-300" : ""} ${
                 !chosenCorrect && !chosenWrong && hinted
@@ -499,25 +537,54 @@ export default function ActivityPlayerPage() {
                   : ""
               }`}
             >
-              {option.imageUrl ? (
-                <NextImage
-                  src={option.imageUrl}
-                  alt=""
-                  width={128}
-                  height={128}
-                  unoptimized
-                  className="h-24 w-24 object-contain md:h-28 md:w-28"
-                />
-              ) : option.label && /^\d+$/.test(option.label) ? (
-                <span className="text-7xl font-extrabold text-sky-700 md:text-8xl" aria-hidden>
-                  {option.label}
-                </span>
-              ) : (
-                <span className="text-5xl" aria-hidden>
-                  {option.label ?? "❓"}
-                </span>
+              <button
+                ref={index === 0 ? firstOptionRef : undefined}
+                type="button"
+                onClick={() => choose(option.id)}
+                aria-label={option.ariaLabel}
+                className="flex min-h-40 w-full flex-1 flex-col items-center justify-center gap-2 rounded-[1.75rem] p-4 transition active:scale-95"
+              >
+                {option.imageUrl ? (
+                  <NextImage
+                    src={option.imageUrl}
+                    alt=""
+                    width={128}
+                    height={128}
+                    unoptimized
+                    className="h-24 w-24 object-contain md:h-28 md:w-28"
+                  />
+                ) : isNumber ? (
+                  <span className="text-7xl font-extrabold text-sky-700 md:text-8xl" aria-hidden>
+                    {option.label}
+                  </span>
+                ) : isWord ? (
+                  <span
+                    className="max-w-full break-words px-1 text-center text-2xl font-extrabold tracking-wide text-sky-800 md:text-3xl"
+                    aria-hidden
+                  >
+                    {option.label}
+                  </span>
+                ) : (
+                  <span className="text-5xl" aria-hidden>
+                    {option.label ?? "❓"}
+                  </span>
+                )}
+              </button>
+
+              {option.speechText && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    unlockAudio();
+                    void speakOption(option.speechText);
+                  }}
+                  aria-label={`Hear ${option.speechText}`}
+                  className="absolute right-2 top-2 flex h-11 w-11 items-center justify-center rounded-full bg-sky-100/90 text-xl text-sky-700 shadow-sm transition active:scale-90"
+                >
+                  <span aria-hidden>🔊</span>
+                </button>
               )}
-            </button>
+            </div>
           );
         })}
       </section>
@@ -541,6 +608,36 @@ export default function ActivityPlayerPage() {
                 : "One of these matches — look!"
               : "Let's try this one together"}
         </p>
+      )}
+
+      {/* Winning effect: a burst of stars around the chosen card on every
+          correct answer, before the next question appears. */}
+      {feedback?.outcome === "correct" && !result && (
+        <div
+          key={burstKey}
+          className="pointer-events-none fixed inset-0 z-30 flex items-center justify-center overflow-hidden"
+          aria-hidden
+        >
+          <span className="animate-cheer text-5xl font-extrabold text-emerald-600 drop-shadow md:text-6xl">
+            Great!
+          </span>
+          {Array.from({ length: 12 }).map((_, index) => {
+            const angle = (index / 12) * Math.PI * 2;
+            const style = {
+              "--dx": `${Math.round(Math.cos(angle) * 160)}px`,
+              "--dy": `${Math.round(Math.sin(angle) * 140)}px`,
+            } as CSSProperties;
+            return (
+              <span
+                key={index}
+                className="animate-burst absolute left-1/2 top-1/2 text-4xl"
+                style={{ ...style, animationDelay: `${index * 18}ms` }}
+              >
+                {["⭐", "🎉", "✨"][index % 3]}
+              </span>
+            );
+          })}
+        </div>
       )}
 
       {result && (

@@ -133,6 +133,9 @@ export const GALLERY_IMAGES: GalleryImage[] = [
   { id: "letter-a", label: "Letter A", url: "/gallery/letter-a.svg", category: "letters" },
   { id: "letter-b", label: "Letter B", url: "/gallery/letter-b.svg", category: "letters" },
   { id: "letter-c", label: "Letter C", url: "/gallery/letter-c.svg", category: "letters" },
+  { id: "letter-d", label: "Letter D", url: "/gallery/letter-d.svg", category: "letters" },
+  { id: "letter-e", label: "Letter E", url: "/gallery/letter-e.svg", category: "letters" },
+  { id: "letter-f", label: "Letter F", url: "/gallery/letter-f.svg", category: "letters" },
 
   // Puzzle scenes
   { id: "puzzle-jungle", label: "Jungle scene", url: "/gallery/puzzle-jungle.jpg", category: "puzzles" },

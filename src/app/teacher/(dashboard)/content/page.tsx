@@ -48,7 +48,7 @@ interface EditorGroup {
 type EngineType = "PAIRING" | "LISTEN_PICK" | "COUNTING" | "PUZZLE";
 
 const ENGINE_LABELS: Record<EngineType, string> = {
-  PAIRING: "Pairing · match the picture",
+  PAIRING: "Picture and word · read the word under a picture",
   LISTEN_PICK: "Listen · hear a word, pick a picture",
   COUNTING: "Counting · count the objects, pick a number",
   PUZZLE: "Puzzle · drag the pieces back together",

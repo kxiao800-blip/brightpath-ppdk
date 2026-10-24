@@ -84,6 +84,7 @@ function defaultOption(option: EngineContentItem): EngineOptionView {
     imageUrl: option.imageUrl,
     label: option.answerValue ?? option.promptEn,
     ariaLabel: option.promptEn ?? option.answerValue ?? "option",
+    speechText: option.promptEn ?? option.answerValue ?? null,
   };
 }
 

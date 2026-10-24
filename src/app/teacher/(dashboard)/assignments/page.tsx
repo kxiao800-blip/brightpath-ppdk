@@ -42,9 +42,10 @@ interface StudentRow {
 }
 
 const ENGINE_LABELS: Record<string, string> = {
-  PAIRING: "Find the same picture",
+  PAIRING: "Picture and word",
   LISTEN_PICK: "Listen and pick",
   COUNTING: "Count and pick",
+  PUZZLE: "Puzzle",
 };
 
 export default function AssignPage() {

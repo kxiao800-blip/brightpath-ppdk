@@ -66,6 +66,11 @@ export interface EngineOptionView {
   imageUrl: string | null;
   label: string | null;
   ariaLabel: string;
+  /**
+   * English word(s) the option speaker reads aloud. Null when there is
+   * nothing meaningful to say (e.g. a bare picture with no label).
+   */
+  speechText?: string | null;
 }
 
 /**

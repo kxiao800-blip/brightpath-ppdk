@@ -56,6 +56,37 @@
   }
 }
 
+/* Correct-answer burst: little stars fly outward from the middle. */
+@keyframes brightpath-burst {
+  0% {
+    transform: translate(-50%, -50%) scale(0.4) rotate(0deg);
+    opacity: 1;
+  }
+  70% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate(calc(-50% + var(--dx, 0px)), calc(-50% + var(--dy, 0px)))
+      scale(1.35) rotate(300deg);
+    opacity: 0;
+  }
+}
+
+@keyframes brightpath-cheer {
+  0% {
+    transform: scale(0.5) rotate(-8deg);
+    opacity: 0;
+  }
+  55% {
+    transform: scale(1.15) rotate(4deg);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1) rotate(0deg);
+    opacity: 1;
+  }
+}
+
 .animate-wiggle {
   animation: brightpath-wiggle 0.4s ease-in-out;
 }
@@ -72,11 +103,21 @@
   animation: brightpath-confetti 1.9s ease-in forwards;
 }
 
+.animate-burst {
+  animation: brightpath-burst 1.4s ease-out forwards;
+}
+
+.animate-cheer {
+  animation: brightpath-cheer 0.5s ease-out both;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-wiggle,
   .animate-pop,
   .animate-glow,
-  .animate-confetti {
+  .animate-confetti,
+  .animate-burst,
+  .animate-cheer {
     animation: none;
   }
 }

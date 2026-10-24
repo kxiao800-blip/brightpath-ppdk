@@ -21,6 +21,7 @@ let bindingId = "";
 let assignmentId = "";
 let classId = "";
 let activityId = "";
+let activityRevision = 0;
 let studentToken = "";
 
 function apiRequest(token: string | null): Request {
@@ -42,6 +43,7 @@ beforeAll(async () => {
   });
   if (!activity) throw new Error("Seed data missing: run npm run db:seed first");
   activityId = activity.id;
+  activityRevision = activity.revision;
 
   const klass = await prisma.class.create({
     data: {
@@ -105,7 +107,7 @@ describe("GET /api/student/activities", () => {
     expect(activities[0].assignmentId).toBe(assignmentId);
     expect(activities[0].activityId).toBe(activityId);
     expect(activities[0].engineType).toBe("PAIRING");
-    expect(activities[0].revision).toBe(1);
+    expect(activities[0].revision).toBe(activityRevision);
     expect(activities[0].difficulty).toBe("EASY");
     expect(activities[0].coverImageUrl).toMatch(/^\/gallery\/.+\.(jpg|png)$/);
   });
@@ -129,10 +131,16 @@ describe("GET /api/student/activities/[assignmentId]", () => {
       revision: number;
       engineType: string;
       difficulty: string;
-      items: Array<{ kind: string; groupId: string; isCorrect: boolean; imageUrl: string | null }>;
+      items: Array<{
+        kind: string;
+        groupId: string;
+        isCorrect: boolean;
+        imageUrl: string | null;
+        promptEn: string | null;
+      }>;
     };
     expect(content.activityId).toBe(activityId);
-    expect(content.revision).toBe(1);
+    expect(content.revision).toBe(activityRevision);
     expect(content.engineType).toBe("PAIRING");
     expect(content.difficulty).toBe("EASY");
 
@@ -144,7 +152,11 @@ describe("GET /api/student/activities/[assignmentId]", () => {
         (item) => item.groupId === groupId && item.kind === "OPTION",
       );
       expect(options.filter((item) => item.isCorrect)).toHaveLength(1);
-      expect(options.every((item) => item.imageUrl !== null)).toBe(true);
+      // Picture→word packs answer with text; listening packs answer with a
+      // picture. Either way every option must carry something renderable.
+      expect(
+        options.every((item) => item.imageUrl !== null || item.promptEn !== null),
+      ).toBe(true);
     }
   });
 
