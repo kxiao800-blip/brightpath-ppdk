@@ -7,6 +7,7 @@ import { loginStaff } from "@/lib/services/auth";
 import { sha256Hex } from "@/lib/api-helpers";
 
 import * as classesRoute from "@/app/api/teacher/classes/route";
+import * as classDetailRoute from "@/app/api/teacher/classes/[classId]/route";
 import * as studentsRoute from "@/app/api/teacher/students/route";
 import * as studentDetailRoute from "@/app/api/teacher/students/[studentId]/route";
 import * as teachersRoute from "@/app/api/teacher/teachers/route";
@@ -90,6 +91,14 @@ const staffCases: RouteCase[] = [
     name: "POST /api/teacher/classes",
     run: (t) =>
       classesRoute.POST(reqFor("/api/teacher/classes", "POST", { name: "Matrix Class" }, t)),
+  },
+  {
+    name: "PATCH /api/teacher/classes/[classId]",
+    run: (t) =>
+      classDetailRoute.PATCH(
+        reqFor("/api/teacher/classes/x", "PATCH", { teacherId: null }, t),
+        { params: Promise.resolve({ classId: "irrelevant" }) },
+      ),
   },
   {
     name: "GET /api/teacher/students",
@@ -325,6 +334,12 @@ describe("staff API surface rejects the wrong caller", () => {
       reqFor("/api/teacher/classes", "POST", { name: "Matrix Denied" }, teacherToken),
     );
     expect(classCreate.status).toBe(403);
+
+    const classAssign = await classDetailRoute.PATCH(
+      reqFor("/api/teacher/classes/x", "PATCH", { teacherId: null }, teacherToken),
+      { params: Promise.resolve({ classId: "irrelevant" }) },
+    );
+    expect(classAssign.status).toBe(403);
 
     const teacherList = await teachersRoute.GET(
       reqFor("/api/teacher/teachers", "GET", undefined, teacherToken),

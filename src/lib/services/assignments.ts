@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/db";
 import type { ServiceResult } from "@/lib/services/binding";
+import type { StaffActor } from "@/lib/services/class-access";
 import type { EngineDifficulty } from "@/engines/types";
 
 /**
@@ -90,7 +91,7 @@ export async function assignActivity(
     studentIds?: string[];
     difficulty?: string;
   },
-  assignedById?: string,
+  actor: StaffActor,
 ): Promise<ServiceResult<AssignActivityResult>> {
   const activityId = input.activityId?.trim();
   if (!activityId) {
@@ -124,10 +125,16 @@ export async function assignActivity(
 
   const students = await prisma.student.findMany({
     where: { id: { in: studentIds }, deletedAt: null },
-    select: { id: true },
+    select: { id: true, class: { select: { teacherId: true } } },
   });
   if (students.length !== studentIds.length) {
     return { ok: false, status: 404, error: "One or more students were not found" };
+  }
+  if (
+    actor.role !== "admin" &&
+    students.some((student) => student.class.teacherId !== actor.userId)
+  ) {
+    return { ok: false, status: 403, error: "One or more students are not in your classes" };
   }
 
   const rows: AssignActivityResult["students"] = [];
@@ -144,7 +151,7 @@ export async function assignActivity(
       rows.push({ studentId, assignmentId: existing.id, created: false });
     } else {
       const created = await prisma.assignment.create({
-        data: { activityId, studentId, difficulty, assignedById },
+        data: { activityId, studentId, difficulty, assignedById: actor.userId },
         select: { id: true },
       });
       rows.push({ studentId, assignmentId: created.id, created: true });

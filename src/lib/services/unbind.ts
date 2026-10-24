@@ -1,6 +1,10 @@
 import bcrypt from "bcryptjs";
 import { prisma } from "@/lib/db";
 import type { ServiceResult } from "@/lib/services/binding";
+import {
+  canAccessStudent,
+  type StaffActor,
+} from "@/lib/services/class-access";
 
 /**
  * Device unbinding, two modes (T8.3, PRD F9).
@@ -40,11 +44,14 @@ export interface UnbindResult {
 
 export async function unbindStudentDevice(
   input: UnbindInput,
-  staffUserId: string,
+  actor: StaffActor,
 ): Promise<ServiceResult<UnbindResult>> {
   const studentId = input.studentId?.trim();
   if (!studentId) {
     return { ok: false, status: 400, error: "studentId is required" };
+  }
+  if (!(await canAccessStudent(actor, studentId))) {
+    return { ok: false, status: 403, error: "This student is not in your class" };
   }
 
   const mode = input.mode === "FORCE" ? "FORCE" : input.mode === "SAFE" ? "SAFE" : null;
@@ -80,7 +87,7 @@ export async function unbindStudentDevice(
       };
     }
     const staff = await prisma.user.findUnique({
-      where: { id: staffUserId },
+      where: { id: actor.userId },
       select: { passwordHash: true },
     });
     const passwordOk =

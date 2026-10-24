@@ -1,6 +1,11 @@
 import { prisma } from "@/lib/db";
 import { isPresetAvatar } from "@/lib/avatar";
 import type { ServiceResult } from "@/lib/services/binding";
+import {
+  canAccessClass,
+  canAccessStudent,
+  type StaffActor,
+} from "@/lib/services/class-access";
 
 /**
  * Student profile CRUD (T2.3, PRD F9): display name + preset avatar only —
@@ -29,11 +34,15 @@ function validateDisplayName(displayName: string | undefined): string | null {
 
 /** Roster of a class: active (non-deleted) students with device-bound flag. */
 export async function listStudents(
+  actor: StaffActor,
   classId: string | undefined,
 ): Promise<ServiceResult<{ className: string; students: StudentProfile[] }>> {
   const id = classId?.trim();
   if (!id) {
     return { ok: false, status: 400, error: "classId is required" };
+  }
+  if (!(await canAccessClass(actor, id))) {
+    return { ok: false, status: 403, error: "This class is not assigned to you" };
   }
   const klass = await prisma.class.findUnique({ where: { id } });
   if (!klass) {
@@ -62,6 +71,7 @@ export async function listStudents(
 
 /** Create a student profile in a class (displayName + preset avatar only). */
 export async function createStudent(
+  actor: StaffActor,
   classId: string | undefined,
   displayName: string | undefined,
   avatar: string | undefined,
@@ -69,6 +79,9 @@ export async function createStudent(
   const name = validateDisplayName(displayName);
   if (!classId?.trim()) {
     return { ok: false, status: 400, error: "classId is required" };
+  }
+  if (!(await canAccessClass(actor, classId))) {
+    return { ok: false, status: 403, error: "This class is not assigned to you" };
   }
   if (!name) {
     return {
@@ -94,6 +107,7 @@ export async function createStudent(
 
 /** Update display name and/or avatar (undefined fields keep their value). */
 export async function updateStudent(
+  actor: StaffActor,
   studentId: string | undefined,
   displayName: string | undefined,
   avatar: string | undefined,
@@ -101,6 +115,9 @@ export async function updateStudent(
   const id = studentId?.trim();
   if (!id) {
     return { ok: false, status: 400, error: "studentId is required" };
+  }
+  if (!(await canAccessStudent(actor, id))) {
+    return { ok: false, status: 403, error: "This student is not in your class" };
   }
   const data: { displayName?: string; avatar?: string } = {};
   if (displayName !== undefined) {
@@ -156,11 +173,15 @@ export async function updateStudent(
  * all history rows (bindings, results, bests) are kept — no cascade.
  */
 export async function deleteStudent(
+  actor: StaffActor,
   studentId: string | undefined,
 ): Promise<ServiceResult<{ id: string }>> {
   const id = studentId?.trim();
   if (!id) {
     return { ok: false, status: 400, error: "studentId is required" };
+  }
+  if (!(await canAccessStudent(actor, id))) {
+    return { ok: false, status: 403, error: "This student is not in your class" };
   }
   const student = await prisma.student.findFirst({
     where: { id, deletedAt: null },

@@ -1,5 +1,6 @@
-import { authenticate, forbidden, staffRole, unauthorized } from "@/lib/rbac";
+import { authenticate, forbidden, unauthorized } from "@/lib/rbac";
 import { readJson, toResponse } from "@/lib/api-helpers";
+import { staffActor } from "@/lib/services/class-access";
 import { unbindStudentDevice, type UnbindInput } from "@/lib/services/unbind";
 
 /**
@@ -11,13 +12,13 @@ import { unbindStudentDevice, type UnbindInput } from "@/lib/services/unbind";
 export async function POST(req: Request): Promise<Response> {
   const auth = await authenticate(req);
   if (!auth) return unauthorized();
-  if (!staffRole(auth)) return forbidden();
-  const staffUserId = auth.role === "student" ? "" : auth.userId;
+  const actor = staffActor(auth);
+  if (!actor) return forbidden();
 
   const body = await readJson<UnbindInput>(req);
   if (!body) {
     return Response.json({ error: "Invalid JSON body" }, { status: 400 });
   }
 
-  return toResponse(await unbindStudentDevice(body, staffUserId));
+  return toResponse(await unbindStudentDevice(body, actor));
 }

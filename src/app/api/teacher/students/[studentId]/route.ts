@@ -1,11 +1,13 @@
-import { authenticate, forbidden, hasRole, unauthorized } from "@/lib/rbac";
+import { authenticate, forbidden, unauthorized } from "@/lib/rbac";
 import { readJson, toResponse } from "@/lib/api-helpers";
+import { staffActor } from "@/lib/services/class-access";
 import { deleteStudent, updateStudent } from "@/lib/services/students";
 
 /**
  * /api/teacher/students/[studentId] (T2.3, PRD F9):
  *  PATCH  — update display name and/or preset avatar
  *  DELETE — soft delete: roster removal + unbind device, history kept
+ * Teachers may only change students in classes assigned to them.
  */
 
 export async function PATCH(
@@ -14,7 +16,8 @@ export async function PATCH(
 ): Promise<Response> {
   const auth = await authenticate(req);
   if (!auth) return unauthorized();
-  if (!hasRole(auth, "teacher", "admin")) return forbidden();
+  const actor = staffActor(auth);
+  if (!actor) return forbidden();
 
   const body = await readJson<{ displayName?: string; avatar?: string }>(req);
   if (!body) {
@@ -22,7 +25,7 @@ export async function PATCH(
   }
 
   const { studentId } = await params;
-  return toResponse(await updateStudent(studentId, body.displayName, body.avatar));
+  return toResponse(await updateStudent(actor, studentId, body.displayName, body.avatar));
 }
 
 export async function DELETE(
@@ -31,8 +34,9 @@ export async function DELETE(
 ): Promise<Response> {
   const auth = await authenticate(req);
   if (!auth) return unauthorized();
-  if (!hasRole(auth, "teacher", "admin")) return forbidden();
+  const actor = staffActor(auth);
+  if (!actor) return forbidden();
 
   const { studentId } = await params;
-  return toResponse(await deleteStudent(studentId));
+  return toResponse(await deleteStudent(actor, studentId));
 }

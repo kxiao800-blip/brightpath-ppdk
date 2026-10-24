@@ -1,6 +1,11 @@
 import { prisma } from "@/lib/db";
 import { starsFor } from "@/engines/scoring";
 import type { ServiceResult } from "@/lib/services/binding";
+import {
+  canAccessClass,
+  canAccessStudent,
+  type StaffActor,
+} from "@/lib/services/class-access";
 
 /**
  * Teacher reporting (T8.2 / T8.5, PRD F8).
@@ -138,11 +143,15 @@ function percent(completed: number, assigned: number): number {
 
 /** Class overview for the report landing page (10-second triage, T8.2). */
 export async function getClassReport(
+  actor: StaffActor,
   classId: string | undefined,
 ): Promise<ServiceResult<ClassReport>> {
   const id = classId?.trim();
   if (!id) {
     return { ok: false, status: 400, error: "classId is required" };
+  }
+  if (!(await canAccessClass(actor, id))) {
+    return { ok: false, status: 403, error: "This class is not assigned to you" };
   }
 
   const klass = await prisma.class.findUnique({
@@ -270,11 +279,15 @@ export async function getClassReport(
  * labelled with the answered revision and its offline/online origin.
  */
 export async function getStudentReport(
+  actor: StaffActor,
   studentId: string | undefined,
 ): Promise<ServiceResult<StudentReport>> {
   const id = studentId?.trim();
   if (!id) {
     return { ok: false, status: 400, error: "studentId is required" };
+  }
+  if (!(await canAccessStudent(actor, id))) {
+    return { ok: false, status: 403, error: "This student is not in your class" };
   }
 
   const student = await prisma.student.findFirst({

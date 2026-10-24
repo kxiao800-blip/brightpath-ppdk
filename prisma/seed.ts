@@ -513,6 +513,16 @@ async function main() {
   const sunflower = await ensureClass({ name: "Sunflower Class", classCode: "SUN2026" });
   const rainbow = await ensureClass({ name: "Rainbow Class", classCode: "RAIN2026" });
 
+  // Admin assigns the demo teacher to both seeded classes (F11 role split).
+  for (const klass of [sunflower, rainbow]) {
+    if (klass.teacherId !== teacher1.id) {
+      await prisma.class.update({
+        where: { id: klass.id },
+        data: { teacherId: teacher1.id },
+      });
+    }
+  }
+
   // Students (fictional names + preset avatar identifiers; data minimization)
   const seedStudents = [
     { displayName: "Adi", avatar: "cat", classCode: "SUN2026" },

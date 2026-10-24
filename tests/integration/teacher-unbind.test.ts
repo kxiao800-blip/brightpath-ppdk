@@ -23,6 +23,8 @@ const staffAccount = { email: "farah@brightpath.test", password: "Test1234!" };
 let staffToken = "";
 let classId = "";
 let classCode = "";
+let otherClassId = "";
+let otherStudentId = "";
 let studentId = "";
 let bindingId = "";
 let assignmentId = "";
@@ -65,14 +67,33 @@ beforeAll(async () => {
   });
   if (!activity) throw new Error("Seed data missing: run npm run db:seed first");
 
+  const teacherUser = await prisma.user.findUniqueOrThrow({
+    where: { email: staffAccount.email },
+    select: { id: true },
+  });
+
   const klass = await prisma.class.create({
     data: {
       name: "Unbind Test Class",
       classCode: `UBT${Date.now().toString(36).slice(-3).toUpperCase()}`,
+      teacherId: teacherUser.id,
     },
   });
   classId = klass.id;
   classCode = klass.classCode;
+
+  // A child in an unassigned class: this teacher must not be able to unbind.
+  const other = await prisma.class.create({
+    data: {
+      name: "Unbind Other Class",
+      classCode: `UBO${Date.now().toString(36).slice(-3).toUpperCase()}`,
+    },
+  });
+  otherClassId = other.id;
+  const otherStudent = await prisma.student.create({
+    data: { displayName: "Unbind Stranger", avatar: "owl", classId: other.id },
+  });
+  otherStudentId = otherStudent.id;
 
   const student = await prisma.student.create({
     data: { displayName: "Unbind Test Kid", avatar: "frog", classId },
@@ -121,7 +142,11 @@ afterAll(async () => {
     await prisma.deviceBinding.deleteMany({ where: { studentId } });
   }
   if (studentId) await prisma.student.deleteMany({ where: { id: studentId } });
+  if (otherStudentId) {
+    await prisma.student.deleteMany({ where: { id: otherStudentId } });
+  }
   if (classId) await prisma.class.deleteMany({ where: { id: classId } });
+  if (otherClassId) await prisma.class.deleteMany({ where: { id: otherClassId } });
   await prisma.$disconnect();
 });
 
@@ -260,5 +285,13 @@ describe("POST /api/teacher/bindings/unbind", () => {
       staffRequest({ studentId, mode: "WHATEVER" }),
     );
     expect(badMode.status).toBe(400);
+  });
+
+  it("refuses to unbind a child in another teacher's class", async () => {
+    const res = await unbindRoute(
+      staffRequest({ studentId: otherStudentId, mode: "SAFE" }),
+    );
+    expect(res.status).toBe(403);
+    expect((await res.json()).error).toContain("not in your class");
   });
 });

@@ -30,6 +30,8 @@ import { GET as studentReportRoute } from "@/app/api/teacher/reports/[studentId]
 const staffAccount = { email: "farah@brightpath.test", password: "Test1234!" };
 
 let classId = "";
+let otherClassId = "";
+let otherStudentId = "";
 let studentIds: string[] = [];
 let bindingIds: string[] = [];
 let studentTokens: string[] = [];
@@ -114,13 +116,32 @@ beforeAll(async () => {
     await prisma.activity.deleteMany({ where: { id: row.id } });
   }
 
+  const teacherUser = await prisma.user.findUniqueOrThrow({
+    where: { email: staffAccount.email },
+    select: { id: true },
+  });
+
   const klass = await prisma.class.create({
     data: {
       name: "Teacher Content Test Class",
       classCode: `TCN${Date.now().toString(36).slice(-3).toUpperCase()}`,
+      teacherId: teacherUser.id,
     },
   });
   classId = klass.id;
+
+  // A child in an unassigned class: assigning here must be refused.
+  const other = await prisma.class.create({
+    data: {
+      name: "Teacher Content Other Class",
+      classCode: `TCO${Date.now().toString(36).slice(-3).toUpperCase()}`,
+    },
+  });
+  otherClassId = other.id;
+  const otherStudent = await prisma.student.create({
+    data: { displayName: "Content Stranger", avatar: "owl", classId: other.id },
+  });
+  otherStudentId = otherStudent.id;
 
   for (const [index, name] of ["Content Kid One", "Content Kid Two"].entries()) {
     const student = await prisma.student.create({
@@ -157,7 +178,11 @@ afterAll(async () => {
   if (studentIds.length > 0) {
     await prisma.student.deleteMany({ where: { id: { in: studentIds } } });
   }
+  if (otherStudentId) {
+    await prisma.student.deleteMany({ where: { id: otherStudentId } });
+  }
   if (classId) await prisma.class.deleteMany({ where: { id: classId } });
+  if (otherClassId) await prisma.class.deleteMany({ where: { id: otherClassId } });
   await prisma.$disconnect();
 });
 
@@ -382,6 +407,23 @@ describe("T8.1 assigning", () => {
       }),
     );
     expect(res.status).toBe(400);
+  });
+
+  it("refuses to assign work to a child in another teacher's class", async () => {
+    const res = await assignRoute(
+      staffRequest("/api/teacher/assignments", {
+        method: "POST",
+        body: JSON.stringify({
+          activityId,
+          studentIds: [otherStudentId],
+          difficulty: "NORMAL",
+        }),
+      }),
+    );
+    expect(res.status).toBe(403);
+    expect((await res.json()).error).toContain("not in your classes");
+    const stray = await prisma.assignment.count({ where: { studentId: otherStudentId } });
+    expect(stray).toBe(0);
   });
 });
 

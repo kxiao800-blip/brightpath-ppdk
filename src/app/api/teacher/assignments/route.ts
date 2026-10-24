@@ -1,5 +1,6 @@
-import { authenticate, forbidden, staffRole, unauthorized } from "@/lib/rbac";
+import { authenticate, forbidden, unauthorized } from "@/lib/rbac";
 import { readJson, toResponse } from "@/lib/api-helpers";
+import { staffActor } from "@/lib/services/class-access";
 import { assignActivity } from "@/lib/services/assignments";
 
 /**
@@ -11,7 +12,8 @@ import { assignActivity } from "@/lib/services/assignments";
 export async function POST(req: Request): Promise<Response> {
   const auth = await authenticate(req);
   if (!auth) return unauthorized();
-  if (!staffRole(auth)) return forbidden();
+  const actor = staffActor(auth);
+  if (!actor) return forbidden();
 
   const body = await readJson<{
     activityId?: string;
@@ -22,7 +24,7 @@ export async function POST(req: Request): Promise<Response> {
     return Response.json({ error: "Invalid JSON body" }, { status: 400 });
   }
 
-  const result = await assignActivity(body, "userId" in auth ? auth.userId : undefined);
+  const result = await assignActivity(body, actor);
   if (result.ok) {
     return Response.json(result.data, { status: 201 });
   }

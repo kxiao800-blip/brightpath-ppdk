@@ -27,6 +27,8 @@ const OFFLINE_RESULT_ID = randomUUID();
 
 let staffToken = "";
 let classId = "";
+let otherClassId = "";
+let otherStudentId = "";
 let activityIds: string[] = [];
 let students: Array<{ id: string; displayName: string }> = [];
 let bindingIds: string[] = [];
@@ -105,13 +107,32 @@ beforeAll(async () => {
   }
   activityIds = activities.map((activity) => activity.id);
 
+  const teacherUser = await prisma.user.findUniqueOrThrow({
+    where: { email: staffAccount.email },
+    select: { id: true },
+  });
+
   const klass = await prisma.class.create({
     data: {
       name: "Report Test Class",
       classCode: `RPT${Date.now().toString(36).slice(-3).toUpperCase()}`,
+      teacherId: teacherUser.id,
     },
   });
   classId = klass.id;
+
+  // Another teacher's (unassigned) class: the report API must refuse it.
+  const other = await prisma.class.create({
+    data: {
+      name: "Report Other Class",
+      classCode: `RPO${Date.now().toString(36).slice(-3).toUpperCase()}`,
+    },
+  });
+  otherClassId = other.id;
+  const otherStudent = await prisma.student.create({
+    data: { displayName: "Report Stranger", avatar: "bunny", classId: other.id },
+  });
+  otherStudentId = otherStudent.id;
 
   const greenId = await addStudent("Report Green", "fox", 0);
   const yellowId = await addStudent("Report Yellow", "cat", 0);
@@ -160,7 +181,11 @@ afterAll(async () => {
   if (ids.length > 0) {
     await prisma.student.deleteMany({ where: { id: { in: ids } } });
   }
+  if (otherStudentId) {
+    await prisma.student.deleteMany({ where: { id: otherStudentId } });
+  }
   if (classId) await prisma.class.deleteMany({ where: { id: classId } });
+  if (otherClassId) await prisma.class.deleteMany({ where: { id: otherClassId } });
   await prisma.$disconnect();
 });
 
@@ -263,5 +288,20 @@ describe("GET /api/teacher/reports", () => {
       }),
     );
     expect(studentCaller.status).toBe(403);
+  });
+
+  it("refuses reports for a class or child owned by another teacher", async () => {
+    const otherClass = await classReportRoute(
+      staffRequest(`/api/teacher/reports?classId=${otherClassId}`),
+    );
+    expect(otherClass.status).toBe(403);
+    expect((await otherClass.json()).error).toContain("not assigned");
+
+    const otherStudent = await studentReportRoute(
+      staffRequest(`/api/teacher/reports/${otherStudentId}`),
+      { params: Promise.resolve({ studentId: otherStudentId }) },
+    );
+    expect(otherStudent.status).toBe(403);
+    expect((await otherStudent.json()).error).toContain("not in your class");
   });
 });

@@ -66,16 +66,21 @@ model User {
   updatedAt    DateTime @updatedAt
 
   assignmentsMade Assignment[] @relation("AssignedBy")
+  classes         Class[]      @relation("ClassTeacher")
 }
 
 model Class {
   id        String   @id @default(cuid())
   name      String
   classCode String   @unique // entry ticket to the binding flow only, NOT identity (PRD F1)
+  teacherId String? // admin assigns the teacher who owns this class
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
+  teacher  User?     @relation("ClassTeacher", fields: [teacherId], references: [id], onDelete: SetNull)
   students Student[]
+
+  @@index([teacherId])
 }
 
 // Student profile: data minimization - display name + preset avatar only (PRD §1).

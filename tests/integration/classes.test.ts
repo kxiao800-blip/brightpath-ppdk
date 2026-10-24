@@ -4,6 +4,7 @@ import { prisma } from "@/lib/db";
 import { loginStaff } from "@/lib/services/auth";
 import { listClassStudents } from "@/lib/services/binding";
 import { GET, POST } from "@/app/api/teacher/classes/route";
+import { PATCH } from "@/app/api/teacher/classes/[classId]/route";
 
 /**
  * T2.2 integration: class management over the real database, exercised
@@ -147,5 +148,142 @@ describe("POST /api/teacher/classes", () => {
     createdClassIds.push(a.id, b.id);
     expect(a.id).not.toBe(b.id);
     expect(a.classCode).not.toBe(b.classCode);
+  });
+
+  it("rejects an invalid teacher account with 400 and leaves the class unassigned", async () => {
+    const token = await staffToken(ADMIN);
+    const res = await POST(
+      apiRequest(
+        "POST",
+        token,
+        JSON.stringify({ name: "Bad Teacher Class", teacherId: "ghost-user" }),
+      ),
+    );
+    expect(res.status).toBe(400);
+    const row = await prisma.class.findFirst({ where: { name: "Bad Teacher Class" } });
+    expect(row).toBeNull();
+  });
+});
+
+describe("class teacher assignment", () => {
+  it("hides unassigned classes from teachers and shows them once assigned", async () => {
+    const adminToken = await staffToken(ADMIN);
+    const teacherToken = await staffToken(TEACHER);
+    const farah = await prisma.user.findUniqueOrThrow({
+      where: { email: TEACHER.email },
+      select: { id: true, name: true },
+    });
+
+    // Admin creates a class with no teacher.
+    const created = await POST(
+      apiRequest("POST", adminToken, JSON.stringify({ name: "Scoped Class" })),
+    );
+    expect(created.status).toBe(201);
+    const klass = (await created.json()) as {
+      id: string;
+      teacher: { id: string } | null;
+    };
+    createdClassIds.push(klass.id);
+    expect(klass.teacher).toBeNull();
+
+    // The teacher cannot see it yet.
+    const before = (await (await GET(apiRequest("GET", teacherToken))).json()) as Array<{
+      id: string;
+    }>;
+    expect(before.some((row) => row.id === klass.id)).toBe(false);
+
+    // Admin assigns it to the teacher (PATCH).
+    const assigned = await PATCH(
+      new Request(`http://localhost/api/teacher/classes/${klass.id}`, {
+        method: "PATCH",
+        headers: {
+          "content-type": "application/json",
+          authorization: `Bearer ${adminToken}`,
+        },
+        body: JSON.stringify({ teacherId: farah.id }),
+      }),
+      { params: Promise.resolve({ classId: klass.id }) },
+    );
+    expect(assigned.status).toBe(200);
+    const summary = (await assigned.json()) as {
+      teacher: { id: string; name: string } | null;
+    };
+    expect(summary.teacher).toEqual({ id: farah.id, name: farah.name });
+
+    // Now the teacher sees it in her own list.
+    const after = (await (await GET(apiRequest("GET", teacherToken))).json()) as Array<{
+      id: string;
+      teacher: { id: string } | null;
+    }>;
+    const visible = after.find((row) => row.id === klass.id);
+    expect(visible?.teacher?.id).toBe(farah.id);
+
+    // Clearing the teacher hides it again.
+    const cleared = await PATCH(
+      new Request(`http://localhost/api/teacher/classes/${klass.id}`, {
+        method: "PATCH",
+        headers: {
+          "content-type": "application/json",
+          authorization: `Bearer ${adminToken}`,
+        },
+        body: JSON.stringify({ teacherId: null }),
+      }),
+      { params: Promise.resolve({ classId: klass.id }) },
+    );
+    expect(cleared.status).toBe(200);
+    expect(((await cleared.json()) as { teacher: unknown }).teacher).toBeNull();
+    const hiddenAgain = (await (await GET(apiRequest("GET", teacherToken))).json()) as Array<{
+      id: string;
+    }>;
+    expect(hiddenAgain.some((row) => row.id === klass.id)).toBe(false);
+  });
+
+  it("keeps assignment admin-only and validates ids", async () => {
+    const adminToken = await staffToken(ADMIN);
+    const teacherToken = await staffToken(TEACHER);
+    const created = await POST(
+      apiRequest("POST", adminToken, JSON.stringify({ name: "Assign Guard Class" })),
+    );
+    const klass = (await created.json()) as { id: string };
+    createdClassIds.push(klass.id);
+
+    const teacherAttempt = await PATCH(
+      new Request(`http://localhost/api/teacher/classes/${klass.id}`, {
+        method: "PATCH",
+        headers: {
+          "content-type": "application/json",
+          authorization: `Bearer ${teacherToken}`,
+        },
+        body: JSON.stringify({ teacherId: null }),
+      }),
+      { params: Promise.resolve({ classId: klass.id }) },
+    );
+    expect(teacherAttempt.status).toBe(403);
+
+    const badTeacher = await PATCH(
+      new Request(`http://localhost/api/teacher/classes/${klass.id}`, {
+        method: "PATCH",
+        headers: {
+          "content-type": "application/json",
+          authorization: `Bearer ${adminToken}`,
+        },
+        body: JSON.stringify({ teacherId: "ghost-user" }),
+      }),
+      { params: Promise.resolve({ classId: klass.id }) },
+    );
+    expect(badTeacher.status).toBe(400);
+
+    const unknownClass = await PATCH(
+      new Request("http://localhost/api/teacher/classes/ghost-class", {
+        method: "PATCH",
+        headers: {
+          "content-type": "application/json",
+          authorization: `Bearer ${adminToken}`,
+        },
+        body: JSON.stringify({ teacherId: null }),
+      }),
+      { params: Promise.resolve({ classId: "ghost-class" }) },
+    );
+    expect(unknownClass.status).toBe(404);
   });
 });
