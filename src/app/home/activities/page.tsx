@@ -10,6 +10,7 @@ import { prefetchActivitiesForOffline } from "@/lib/offline/sync";
 import {
   clearStoredSession,
   getStoredSession,
+  studentFetch,
   type StudentSession,
 } from "@/lib/session/student-session";
 
@@ -36,9 +37,7 @@ export default function ActivitiesPage() {
     void (async () => {
       if (stored.token) {
         try {
-          const res = await fetch("/api/student/activities", {
-            headers: { authorization: `Bearer ${stored.token}` },
-          });
+          const res = await studentFetch("/api/student/activities");
           if (res.status === 401 || res.status === 403) {
             clearStoredSession();
             router.replace("/");

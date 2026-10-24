@@ -146,6 +146,40 @@ export function isSpeechSupported(): boolean {
   return typeof window !== "undefined" && "speechSynthesis" in window;
 }
 
+/**
+ * Safari/iPadOS fills the voice list lazily: the first `getVoices()` call is
+ * often empty until the engine finishes loading. Ask for voices on mount so a
+ * child's first tap is not answered with silence.
+ */
+export function prepareSpeech(): void {
+  if (!isSpeechSupported()) return;
+  window.speechSynthesis.getVoices();
+}
+
+/**
+ * Wait briefly for the system voice list (iPadOS populates it after page
+ * load). Resolves with whatever is installed once `voiceschanged` fires or
+ * the timeout passes — never rejects.
+ */
+export function waitForVoices(timeoutMs = 1200): Promise<SpeechSynthesisVoice[]> {
+  if (!isSpeechSupported()) return Promise.resolve([]);
+  const synth = window.speechSynthesis;
+  const immediate = synth.getVoices();
+  if (immediate.length > 0) return Promise.resolve(immediate);
+
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      synth.removeEventListener("voiceschanged", finish);
+      resolve(synth.getVoices());
+    };
+    synth.addEventListener("voiceschanged", finish);
+    window.setTimeout(finish, timeoutMs);
+  });
+}
+
 /** Voice availability of the current device (empty list = none installed). */
 export function getSpeechAvailability(): SpeechAvailability {
   if (!isSpeechSupported()) return { supported: false, english: false, malay: false };

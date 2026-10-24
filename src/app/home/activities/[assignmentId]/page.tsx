@@ -20,14 +20,20 @@ import { queueResult, raiseLocalBest } from "@/lib/offline/queue";
 import { syncPendingResults } from "@/lib/offline/sync";
 import {
   buildSpeechPlan,
-  getSpeechAvailability,
   missingMalayVoiceMessage,
   playPrerecorded,
+  prepareSpeech,
   speakPlan,
   speechUnavailableMessage,
   stopSpeech,
+  voiceAvailability,
+  waitForVoices,
 } from "@/lib/tts";
-import { clearStoredSession, getStoredSession } from "@/lib/session/student-session";
+import {
+  clearStoredSession,
+  getStoredSession,
+  studentFetch,
+} from "@/lib/session/student-session";
 
 registerBuiltInEngines();
 
@@ -76,9 +82,7 @@ export default function ActivityPlayerPage() {
 
       if (session.token) {
         try {
-          const res = await fetch(`/api/student/activities/${assignmentId}`, {
-            headers: { authorization: `Bearer ${session.token}` },
-          });
+          const res = await studentFetch(`/api/student/activities/${assignmentId}`);
           if (res.status === 401 || res.status === 403) {
             clearStoredSession();
             router.replace("/");
@@ -192,7 +196,7 @@ export default function ActivityPlayerPage() {
    * when the pack ships one, otherwise system TTS. Malay is never read with an
    * English voice: without the Malay pack we show install guidance instead.
    */
-  const speakPrompt = useCallback((current: EngineView) => {
+  const speakPrompt = useCallback(async (current: EngineView) => {
     if (current.promptMode !== "listen") return;
     hasInteracted.current = true;
     if (current.promptAudioUrl) {
@@ -200,17 +204,29 @@ export default function ActivityPlayerPage() {
       playPrerecorded(current.promptAudioUrl);
       return;
     }
-    const availability = getSpeechAvailability();
-    if (!availability.supported) {
+    if (typeof window === "undefined" || !("speechSynthesis" in window)) {
       setSpeechNotice(speechUnavailableMessage());
       return;
     }
+    // iPadOS exposes no voices until they finish loading; wait for the list
+    // so the very first tap is not silent.
+    const voices = await waitForVoices();
+    const availability = voiceAvailability(voices);
     const plan = buildSpeechPlan(
       { textEn: current.promptEn, textMs: current.promptMs },
-      availability,
+      {
+        // English is always attempted: the browser can read it with its default
+        // voice even when the voice list is still empty.
+        english: availability.english || Boolean(current.promptEn?.trim()),
+        malay: availability.malay,
+      },
       { slow: true },
     );
     setSpeechNotice(plan.needsMalayInstall ? missingMalayVoiceMessage() : null);
+    if (plan.steps.length === 0) {
+      setSpeechNotice(speechUnavailableMessage());
+      return;
+    }
     speakPlan(plan.steps);
   }, []);
 
@@ -288,10 +304,14 @@ export default function ActivityPlayerPage() {
     if (spokenQuestion.current === key) return;
     const handle = window.setTimeout(() => {
       spokenQuestion.current = key;
-      speakPrompt(viewModel);
+      void speakPrompt(viewModel);
     }, 420);
     return () => window.clearTimeout(handle);
   }, [status, result, viewModel, speakPrompt]);
+
+  useEffect(() => {
+    prepareSpeech();
+  }, []);
 
   useEffect(() => () => stopSpeech(), []);
 
@@ -395,7 +415,7 @@ export default function ActivityPlayerPage() {
               type="button"
               onClick={() => {
                 unlockAudio();
-                speakPrompt(view);
+                void speakPrompt(view);
               }}
               aria-label="Play the word"
               className="flex min-h-44 min-w-44 items-center justify-center rounded-full bg-gradient-to-br from-sky-400 to-sky-600 text-white shadow-lg shadow-sky-900/20 transition active:scale-95 md:min-h-52 md:min-w-52"

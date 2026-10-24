@@ -130,3 +130,48 @@ export function offlineSessionFromIdentity(identity: {
     offline: true,
   };
 }
+
+/**
+ * Exchange the device token again without sending the child back to the entry
+ * screen. Used when an API answers 401 with an expired JWT: the binding is
+ * still valid, so a fresh session keeps the current activity on screen.
+ */
+export async function recoverStudentSession(): Promise<StudentSession | null> {
+  const outcome = await resolveAndStoreSession();
+  if (outcome.status === "ok") return outcome.session;
+  if (outcome.status === "offline") return outcome.session;
+  return null;
+}
+
+/**
+ * Student API call with one transparent session retry. A 401 usually means
+ * the 12-hour JWT expired while the tab stayed open; resolving the binding
+ * again avoids the "tap a card and get bounced to the login screen" loop.
+ * Callers still handle a second 401 (unbind) by wiping and redirecting.
+ */
+export async function studentFetch(
+  input: string,
+  init: RequestInit = {},
+): Promise<Response> {
+  const session = getStoredSession();
+  if (!session?.token) {
+    const recovered = await recoverStudentSession();
+    if (!recovered?.token) return fetch(input, init);
+    return fetch(input, {
+      ...init,
+      headers: { ...(init.headers ?? {}), authorization: `Bearer ${recovered.token}` },
+    });
+  }
+
+  const build = (token: string): RequestInit => ({
+    ...init,
+    headers: { ...(init.headers ?? {}), authorization: `Bearer ${token}` },
+  });
+
+  const first = await fetch(input, build(session.token));
+  if (first.status !== 401) return first;
+
+  const recovered = await recoverStudentSession();
+  if (!recovered?.token) return first;
+  return fetch(input, build(recovered.token));
+}

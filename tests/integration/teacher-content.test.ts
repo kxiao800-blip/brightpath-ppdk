@@ -88,6 +88,32 @@ beforeAll(async () => {
   if (!login.ok) throw new Error(login.error);
   staffToken = login.data.token;
 
+  // An interrupted earlier run can leave test content in the shared database,
+  // where it would show up in children's card decks (a cat cover opening a
+  // puzzle). Remove those rows before creating fresh fixtures.
+  const stale = await prisma.activity.findMany({
+    where: { source: "TEACHER_CREATED", titleEn: { startsWith: "Teacher Test" } },
+    select: { id: true },
+  });
+  for (const row of stale) {
+    const staleAssignments = await prisma.assignment.findMany({
+      where: { activityId: row.id },
+      select: { id: true },
+    });
+    const staleAssignmentIds = staleAssignments.map((item) => item.id);
+    if (staleAssignmentIds.length > 0) {
+      await prisma.activityResult.deleteMany({
+        where: { assignmentId: { in: staleAssignmentIds } },
+      });
+      await prisma.assignmentBest.deleteMany({
+        where: { assignmentId: { in: staleAssignmentIds } },
+      });
+      await prisma.assignment.deleteMany({ where: { id: { in: staleAssignmentIds } } });
+    }
+    await prisma.activityItem.deleteMany({ where: { activityId: row.id } });
+    await prisma.activity.deleteMany({ where: { id: row.id } });
+  }
+
   const klass = await prisma.class.create({
     data: {
       name: "Teacher Content Test Class",

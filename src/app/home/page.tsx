@@ -14,6 +14,7 @@ import { localBestIncludingPending } from "@/lib/offline/queue";
 import {
   clearStoredSession,
   getStoredSession,
+  studentFetch,
   type StudentSession,
 } from "@/lib/session/student-session";
 
@@ -45,9 +46,7 @@ export default function HomePage() {
 
       if (stored.token) {
         try {
-          const res = await fetch("/api/student/progress", {
-            headers: { authorization: `Bearer ${stored.token}` },
-          });
+          const res = await studentFetch("/api/student/progress");
           if (res.status === 401 || res.status === 403) {
             clearStoredSession();
             router.replace("/");
