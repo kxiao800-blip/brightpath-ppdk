@@ -30,7 +30,7 @@ export interface StudentSession {
   /** null in offline mode: no server-issued JWT is available. */
   token: string | null;
   expiresAt: number;
-  student: { displayName: string; avatar: string };
+  student: { displayName: string; avatar: string; photoUrl?: string | null };
   offline?: boolean;
 }
 
@@ -122,6 +122,7 @@ export async function resolveAndStoreSession(): Promise<ResolveOutcome> {
 export function offlineSessionFromIdentity(identity: {
   displayName: string;
   avatar: string;
+  photoUrl?: string | null;
 }): StudentSession {
   return {
     token: null,

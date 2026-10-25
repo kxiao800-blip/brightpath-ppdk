@@ -76,7 +76,14 @@ describe("create + roster", () => {
     expect(created.data.displayName).toBe("Mira");
     expect(created.data.avatar).toBe("owl");
     // data minimization: no other personal fields in the API shape
-    expect(Object.keys(created.data).sort()).toEqual(["avatar", "bound", "displayName", "id"]);
+    expect(Object.keys(created.data).sort()).toEqual([
+      "avatar",
+      "bound",
+      "displayName",
+      "id",
+      "photoUrl",
+    ]);
+    expect(created.data.photoUrl).toBeNull();
 
     const roster = await listStudents(teacher, classId);
     expect(roster.ok).toBe(true);
@@ -154,6 +161,37 @@ describe("update", () => {
     if (!updated.ok) return;
     expect(updated.data.displayName).toBe("Rano Bin");
     expect(updated.data.avatar).toBe("fox");
+  });
+
+  it("sets and clears an uploaded student photo", async () => {
+    const created = await createStudent(teacher, classId, "Zara", "cat");
+    if (!created.ok) throw new Error("setup create failed");
+    const photo = "/media/123e4567-e89b-42d3-a456-426614174000.jpg";
+
+    const withPhoto = await updateStudent(
+      teacher,
+      created.data.id,
+      undefined,
+      undefined,
+      photo,
+    );
+    expect(withPhoto.ok).toBe(true);
+    if (!withPhoto.ok) return;
+    expect(withPhoto.data.photoUrl).toBe(photo);
+
+    const cleared = await updateStudent(teacher, created.data.id, undefined, undefined, null);
+    expect(cleared.ok).toBe(true);
+    if (!cleared.ok) return;
+    expect(cleared.data.photoUrl).toBeNull();
+
+    const rejected = await updateStudent(
+      teacher,
+      created.data.id,
+      undefined,
+      undefined,
+      "https://example.com/not-uploaded.jpg",
+    );
+    expect(rejected).toMatchObject({ ok: false, status: 400 });
   });
 
   it("rejects an unknown student with 404 and empty update with 400", async () => {

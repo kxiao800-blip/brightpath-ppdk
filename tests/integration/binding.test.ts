@@ -1,4 +1,4 @@
-﻿import { randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createHash } from "node:crypto";
 import "../helpers/load-env";
@@ -93,7 +93,13 @@ describe("T3.2 step 1: class code -> avatar wall", () => {
     expect(adi?.avatar).toBe("cat");
     expect(adi?.bound).toBe(false);
     // data minimization: no other fields exposed
-    expect(Object.keys(adi ?? {}).sort()).toEqual(["avatar", "bound", "displayName", "id"]);
+    expect(Object.keys(adi ?? {}).sort()).toEqual([
+      "avatar",
+      "bound",
+      "displayName",
+      "id",
+      "photoUrl",
+    ]);
   });
 
   it("rejects an unknown class code with 404", async () => {
@@ -121,7 +127,11 @@ describe("T3.2 step 2: teacher-confirmed binding", () => {
 
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    expect(result.data.student).toEqual({ displayName: "Bind Kid A", avatar: "cat" });
+    expect(result.data.student).toEqual({
+      displayName: "Bind Kid A",
+      avatar: "cat",
+      photoUrl: null,
+    });
 
     // DB row: ACTIVE with the hashed token (never the raw token).
     const binding = await prisma.deviceBinding.findUnique({
@@ -245,7 +255,11 @@ describe("T3.3: session resolution and unbind invalidation", () => {
     expect(resolved.ok).toBe(true);
     if (!resolved.ok) return;
     expect(resolved.data.studentId).toBe(adiId);
-    expect(resolved.data.student).toEqual({ displayName: "Bind Kid A", avatar: "cat" });
+    expect(resolved.data.student).toEqual({
+      displayName: "Bind Kid A",
+      avatar: "cat",
+      photoUrl: null,
+    });
 
     const binding = await prisma.deviceBinding.findUnique({
       where: { tokenHash: hash(token) },

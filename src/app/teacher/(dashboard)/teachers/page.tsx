@@ -7,17 +7,19 @@ import {
   getStaffSession,
   type StaffSession,
 } from "@/lib/staff-session";
+import PhotoPicker from "@/app/components/photo-picker";
 
 /**
  * Teacher account management (T2.4, PRD F11) — admin only page. Staff can
- * create teacher accounts and reset passwords; a reset invalidates the old
- * password immediately.
+ * create teacher accounts, reset passwords and set each person's portrait
+ * photo; a reset invalidates the old password immediately.
  */
 
 interface TeacherAccount {
   id: string;
   name: string;
   email: string;
+  photoUrl: string | null;
   role: "teacher" | "admin";
 }
 
@@ -31,10 +33,12 @@ export default function TeachersPage() {
   const [newName, setNewName] = useState("");
   const [newEmail, setNewEmail] = useState("");
   const [newPassword, setNewPassword] = useState("");
+  const [newPhoto, setNewPhoto] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   const [resetId, setResetId] = useState<string | null>(null);
   const [resetPasswordValue, setResetPasswordValue] = useState("");
+  const [photoId, setPhotoId] = useState<string | null>(null);
 
   useEffect(() => {
     const session = getStaffSession();
@@ -84,7 +88,12 @@ export default function TeachersPage() {
           "content-type": "application/json",
           authorization: `Bearer ${staff.token}`,
         },
-        body: JSON.stringify({ name: newName, email: newEmail, password: newPassword }),
+        body: JSON.stringify({
+          name: newName,
+          email: newEmail,
+          password: newPassword,
+          photoUrl: newPhoto,
+        }),
       });
       const data = (await res.json()) as TeacherAccount & { error?: string };
       if (!res.ok) {
@@ -95,6 +104,7 @@ export default function TeachersPage() {
       setNewName("");
       setNewEmail("");
       setNewPassword("");
+      setNewPhoto(null);
       await load(staff.token);
     } catch {
       setError("Cannot reach the server. Check the internet connection.");
@@ -130,6 +140,47 @@ export default function TeachersPage() {
     } finally {
       setBusy(false);
     }
+  }
+
+  async function savePhoto(account: TeacherAccount, photoUrl: string | null) {
+    if (!staff) return;
+    setError(null);
+    setNotice(null);
+    setBusy(true);
+    try {
+      const res = await fetch(`/api/teacher/teachers/${account.id}`, {
+        method: "PATCH",
+        headers: {
+          "content-type": "application/json",
+          authorization: `Bearer ${staff.token}`,
+        },
+        body: JSON.stringify({ photoUrl }),
+      });
+      const data = (await res.json()) as { error?: string };
+      if (!res.ok) {
+        setError(data.error ?? "Could not save the photo");
+        return;
+      }
+      setAccounts((previous) =>
+        previous?.map((item) =>
+          item.id === account.id ? { ...item, photoUrl } : item,
+        ) ?? previous,
+      );
+      setNotice(photoUrl ? `Photo saved for ${account.name}.` : `Photo removed for ${account.name}.`);
+    } catch {
+      setError("Cannot reach the server. Check the internet connection.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function initialsFor(name: string): string {
+    return name
+      .split(" ")
+      .map((part) => part[0])
+      .join("")
+      .slice(0, 2)
+      .toUpperCase();
   }
 
   if (!staff) {
@@ -170,6 +221,13 @@ export default function TeachersPage() {
           autoComplete="new-password"
           className="rounded-xl border-2 border-slate-300 px-4 py-3 text-lg focus:border-sky-500 focus:outline-none"
         />
+        <PhotoPicker
+          token={staff.token}
+          value={newPhoto}
+          onChange={setNewPhoto}
+          onBusyChange={setBusy}
+          label="Teacher photo (optional)"
+        />
         <button
           type="button"
           disabled={busy || !newName.trim() || !newEmail.trim() || newPassword.length < 8}
@@ -201,28 +259,62 @@ export default function TeachersPage() {
               className="rounded-3xl bg-white p-5 shadow"
             >
               <div className="flex items-center justify-between gap-3">
-                <div className="min-w-0">
-                  <p className="truncate text-lg font-bold text-slate-800">
-                    {account.name}
-                    {account.role === "admin" && (
-                      <span className="ml-2 rounded-lg bg-sky-100 px-2 py-0.5 text-xs font-bold text-sky-700">
-                        admin
-                      </span>
+                <div className="flex min-w-0 items-center gap-3">
+                  <span className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-full bg-sky-100 text-sm font-extrabold text-sky-800">
+                    {account.photoUrl ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img src={account.photoUrl} alt="" className="h-full w-full object-cover" />
+                    ) : (
+                      initialsFor(account.name) || "T"
                     )}
-                  </p>
-                  <p className="truncate text-sm text-slate-500">{account.email}</p>
+                  </span>
+                  <div className="min-w-0">
+                    <p className="truncate text-lg font-bold text-slate-800">
+                      {account.name}
+                      {account.role === "admin" && (
+                        <span className="ml-2 rounded-lg bg-sky-100 px-2 py-0.5 text-xs font-bold text-sky-700">
+                          admin
+                        </span>
+                      )}
+                    </p>
+                    <p className="truncate text-sm text-slate-500">{account.email}</p>
+                  </div>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setResetId(resetId === account.id ? null : account.id);
-                    setResetPasswordValue("");
-                  }}
-                  className="min-h-12 shrink-0 rounded-xl bg-slate-200 px-4 text-sm font-bold text-slate-700 transition active:scale-95"
-                >
-                  Reset password
-                </button>
+                <div className="flex shrink-0 flex-col gap-2 sm:flex-row">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPhotoId(photoId === account.id ? null : account.id);
+                      setResetId(null);
+                    }}
+                    className="min-h-12 rounded-xl bg-sky-100 px-4 text-sm font-bold text-sky-800 transition active:scale-95"
+                  >
+                    {account.photoUrl ? "Change photo" : "Add photo"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setResetId(resetId === account.id ? null : account.id);
+                      setResetPasswordValue("");
+                      setPhotoId(null);
+                    }}
+                    className="min-h-12 rounded-xl bg-slate-200 px-4 text-sm font-bold text-slate-700 transition active:scale-95"
+                  >
+                    Reset password
+                  </button>
+                </div>
               </div>
+              {photoId === account.id && (
+                <div className="mt-4 rounded-2xl bg-slate-50 p-4">
+                  <PhotoPicker
+                    token={staff.token}
+                    value={account.photoUrl}
+                    onChange={(url) => void savePhoto(account, url)}
+                    onBusyChange={setBusy}
+                    label={`${account.name}'s photo`}
+                  />
+                </div>
+              )}
               {resetId === account.id && (
                 <div className="mt-4 flex flex-col gap-2 sm:flex-row">
                   <input

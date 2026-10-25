@@ -3,7 +3,12 @@ import { afterAll, describe, expect, it } from "vitest";
 import "../helpers/load-env";
 import { prisma } from "@/lib/db";
 import { loginStaff } from "@/lib/services/auth";
-import { createTeacher, listTeachers, resetPassword } from "@/lib/services/teachers";
+import {
+  createTeacher,
+  listTeachers,
+  resetPassword,
+  updateTeacherPhoto,
+} from "@/lib/services/teachers";
 
 /**
  * T2.4 integration: teacher account management, admin only. Covers the two
@@ -76,6 +81,35 @@ describe("admin management", () => {
     const login = await loginStaff(NEW_TEACHER.email, NEW_TEACHER.password);
     expect(login.ok).toBe(true);
     if (login.ok) expect(login.data.user.name).toBe(NEW_TEACHER.name);
+  });
+
+  it("sets and clears a teacher portrait photo (admin only)", async () => {
+    const created = await createTeacher("admin", {
+      name: "Photo Case",
+      email: `photo-${randomUUID().slice(0, 8)}@brightpath.test`,
+      password: "PhotoPass123!",
+    });
+    if (!created.ok) throw new Error("setup create failed");
+    createdUserIds.push(created.data.id);
+    expect(created.data.photoUrl).toBeNull();
+
+    const photo = "/media/123e4567-e89b-42d3-a456-426614174000.webp";
+    const denied = await updateTeacherPhoto("teacher", created.data.id, photo);
+    expect(denied).toMatchObject({ ok: false, status: 403 });
+
+    const saved = await updateTeacherPhoto("admin", created.data.id, photo);
+    expect(saved.ok).toBe(true);
+    if (saved.ok) expect(saved.data.photoUrl).toBe(photo);
+
+    const listed = await listTeachers("admin");
+    expect(listed.ok).toBe(true);
+    if (listed.ok) {
+      expect(listed.data.find((a) => a.id === created.data.id)?.photoUrl).toBe(photo);
+    }
+
+    const cleared = await updateTeacherPhoto("admin", created.data.id, null);
+    expect(cleared.ok).toBe(true);
+    if (cleared.ok) expect(cleared.data.photoUrl).toBeNull();
   });
 
   it("rejects duplicate emails with 409", async () => {

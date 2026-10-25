@@ -22,6 +22,7 @@ interface StudentRow {
   id: string;
   displayName: string;
   avatar: string;
+  photoUrl: string | null;
   bound: boolean;
   assignedCount: number;
   completedCount: number;
@@ -199,8 +200,13 @@ export default function ReportsPage() {
                     key={student.id}
                     className={`flex flex-wrap items-center gap-4 rounded-2xl border-l-8 bg-white p-4 shadow ${style.ring}`}
                   >
-                    <span className="text-3xl" aria-hidden>
-                      {avatarEmoji(student.avatar)}
+                    <span className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-amber-50 text-3xl ring-2 ring-amber-200">
+                      {student.photoUrl ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img src={student.photoUrl} alt="" className="h-full w-full object-cover" />
+                      ) : (
+                        <span aria-hidden>{avatarEmoji(student.avatar)}</span>
+                      )}
                     </span>
                     <div className="min-w-0 flex-1">
                       <p className="flex items-center gap-2 font-bold text-slate-800">

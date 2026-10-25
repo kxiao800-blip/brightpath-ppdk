@@ -13,7 +13,7 @@ export const STAFF_KEY = "brightpath.staff_session";
 export interface StaffSession {
   token: string;
   expiresAt: number; // epoch ms, from the login response
-  user: { name: string; role: "teacher" | "admin" };
+  user: { name: string; role: "teacher" | "admin"; photoUrl?: string | null };
 }
 
 /** Pure parser: validates shape and expiry. Null when missing/expired/malformed. */
@@ -29,6 +29,9 @@ export function parseStaffSession(raw: string | null): StaffSession | null {
       typeof user.name !== "string" ||
       (user.role !== "teacher" && user.role !== "admin")
     ) {
+      return null;
+    }
+    if (user.photoUrl !== undefined && user.photoUrl !== null && typeof user.photoUrl !== "string") {
       return null;
     }
     if (expiresAt <= Date.now()) return null; // expired -> treat as signed out

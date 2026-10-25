@@ -13,6 +13,11 @@ export function isUploadedImageUrl(value: unknown): value is string {
     MEDIA_FILENAME.test(value.slice("/media/".length));
 }
 
+/** A profile photo must be an uploaded image; null clears it. */
+export function isPhotoUrlOrNull(value: unknown): value is string | null {
+  return value === null || isUploadedImageUrl(value);
+}
+
 /** Reject files whose actual signature disagrees with their declared MIME type. */
 export function matchesImageType(bytes: Uint8Array, type: string): boolean {
   if (type === "image/png") {

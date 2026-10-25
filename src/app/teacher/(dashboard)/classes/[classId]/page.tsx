@@ -9,6 +9,7 @@ import {
   type StaffSession,
 } from "@/lib/staff-session";
 import { PRESET_AVATAR_IDS, avatarEmoji } from "@/lib/avatar";
+import PhotoPicker from "@/app/components/photo-picker";
 
 /**
  * Class roster management (T2.3, PRD F9): student profiles are display name
@@ -20,6 +21,7 @@ interface StudentProfile {
   id: string;
   displayName: string;
   avatar: string;
+  photoUrl: string | null;
   bound: boolean;
 }
 
@@ -39,11 +41,13 @@ export default function ClassStudentsPage() {
 
   const [newName, setNewName] = useState("");
   const [newAvatar, setNewAvatar] = useState<string>(PRESET_AVATAR_IDS[0]);
+  const [newPhoto, setNewPhoto] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   const [editId, setEditId] = useState<string | null>(null);
   const [editName, setEditName] = useState("");
   const [editAvatar, setEditAvatar] = useState("");
+  const [editPhoto, setEditPhoto] = useState<string | null>(null);
 
   useEffect(() => {
     const session = getStaffSession();
@@ -92,7 +96,12 @@ export default function ClassStudentsPage() {
           "content-type": "application/json",
           authorization: `Bearer ${staff.token}`,
         },
-        body: JSON.stringify({ classId, displayName: newName, avatar: newAvatar }),
+        body: JSON.stringify({
+          classId,
+          displayName: newName,
+          avatar: newAvatar,
+          photoUrl: newPhoto,
+        }),
       });
       const data = (await res.json()) as StudentProfile & { error?: string };
       if (!res.ok) {
@@ -100,6 +109,7 @@ export default function ClassStudentsPage() {
         return;
       }
       setNewName("");
+      setNewPhoto(null);
       await load(staff.token);
     } catch {
       setError("Cannot reach the server. Check the internet connection.");
@@ -112,6 +122,7 @@ export default function ClassStudentsPage() {
     setEditId(student.id);
     setEditName(student.displayName);
     setEditAvatar(student.avatar);
+    setEditPhoto(student.photoUrl);
   }
 
   async function saveEdit() {
@@ -125,7 +136,11 @@ export default function ClassStudentsPage() {
           "content-type": "application/json",
           authorization: `Bearer ${staff.token}`,
         },
-        body: JSON.stringify({ displayName: editName, avatar: editAvatar }),
+        body: JSON.stringify({
+          displayName: editName,
+          avatar: editAvatar,
+          photoUrl: editPhoto,
+        }),
       });
       const data = (await res.json()) as StudentProfile & { error?: string };
       if (!res.ok) {
@@ -225,6 +240,13 @@ export default function ClassStudentsPage() {
             </button>
           ))}
         </div>
+        <PhotoPicker
+          token={staff.token}
+          value={newPhoto}
+          onChange={setNewPhoto}
+          onBusyChange={setBusy}
+          label="Student photo (optional)"
+        />
         <button
           type="button"
           disabled={busy || newName.trim().length === 0}
@@ -279,6 +301,13 @@ export default function ClassStudentsPage() {
                       </button>
                     ))}
                   </div>
+                  <PhotoPicker
+                    token={staff.token}
+                    value={editPhoto}
+                    onChange={setEditPhoto}
+                    onBusyChange={setBusy}
+                    label="Student photo"
+                  />
                   <div className="flex gap-3">
                     <button
                       type="button"
@@ -300,8 +329,13 @@ export default function ClassStudentsPage() {
               ) : (
                 <div className="flex items-center justify-between gap-3">
                   <div className="flex min-w-0 items-center gap-3">
-                    <span className="text-3xl" aria-hidden>
-                      {avatarEmoji(student.avatar)}
+                    <span className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-amber-50 text-3xl ring-2 ring-amber-200">
+                      {student.photoUrl ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img src={student.photoUrl} alt="" className="h-full w-full object-cover" />
+                      ) : (
+                        <span aria-hidden>{avatarEmoji(student.avatar)}</span>
+                      )}
                     </span>
                     <div className="min-w-0">
                       <p className="truncate text-lg font-bold text-slate-800">

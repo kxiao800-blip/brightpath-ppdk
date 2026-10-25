@@ -51,6 +51,7 @@ interface StudentReport {
     id: string;
     displayName: string;
     avatar: string;
+    photoUrl: string | null;
     className: string;
     classId: string;
     bound: boolean;
@@ -223,8 +224,13 @@ export default function TeacherStudentDetailPage() {
       </Link>
 
       <div className="flex flex-wrap items-center gap-4 rounded-3xl bg-white p-6 shadow">
-        <span className="text-5xl" aria-hidden>
-          {avatarEmoji(report.student.avatar)}
+        <span className="flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-[1.5rem] bg-amber-50 text-5xl ring-4 ring-amber-200">
+          {report.student.photoUrl ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={report.student.photoUrl} alt="" className="h-full w-full object-cover" />
+          ) : (
+            <span aria-hidden>{avatarEmoji(report.student.avatar)}</span>
+          )}
         </span>
         <div className="min-w-0 flex-1">
           <h1 className="flex flex-wrap items-center gap-2 text-2xl font-bold text-slate-800">

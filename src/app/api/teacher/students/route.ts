@@ -31,12 +31,19 @@ export async function POST(req: Request): Promise<Response> {
     classId?: string;
     displayName?: string;
     avatar?: string;
+    photoUrl?: string | null;
   }>(req);
   if (!body) {
     return Response.json({ error: "Invalid JSON body" }, { status: 400 });
   }
 
-  const result = await createStudent(actor, body.classId, body.displayName, body.avatar);
+  const result = await createStudent(
+    actor,
+    body.classId,
+    body.displayName,
+    body.avatar,
+    body.photoUrl,
+  );
   if (result.ok) {
     return Response.json(result.data, { status: 201 });
   }

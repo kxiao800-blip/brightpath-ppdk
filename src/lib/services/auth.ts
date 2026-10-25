@@ -14,7 +14,7 @@ export async function loginStaff(
   ServiceResult<{
     token: string;
     expiresAt: number;
-    user: { name: string; role: "teacher" | "admin" };
+    user: { name: string; role: "teacher" | "admin"; photoUrl: string | null };
   }>
 > {
   const normalized = email?.trim().toLowerCase();
@@ -37,7 +37,7 @@ export async function loginStaff(
     data: {
       token,
       expiresAt: Date.now() + STAFF_SESSION_TTL_SECONDS * 1000,
-      user: { name: user.name, role },
+      user: { name: user.name, role, photoUrl: user.photoUrl },
     },
   };
 }

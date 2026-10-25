@@ -61,6 +61,7 @@ model User {
   email        String   @unique
   passwordHash String // bcrypt hash only, never plaintext
   name         String
+  photoUrl     String? // optional staff portrait, admin-managed (uploaded image)
   role         Role
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
@@ -90,6 +91,7 @@ model Student {
   id          String    @id @default(cuid())
   displayName String
   avatar      String
+  photoUrl    String? // optional real photo uploaded by the teacher
   classId     String
   deletedAt   DateTime?
   createdAt   DateTime  @default(now())

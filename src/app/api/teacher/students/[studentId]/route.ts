@@ -19,13 +19,19 @@ export async function PATCH(
   const actor = staffActor(auth);
   if (!actor) return forbidden();
 
-  const body = await readJson<{ displayName?: string; avatar?: string }>(req);
+  const body = await readJson<{
+    displayName?: string;
+    avatar?: string;
+    photoUrl?: string | null;
+  }>(req);
   if (!body) {
     return Response.json({ error: "Invalid JSON body" }, { status: 400 });
   }
 
   const { studentId } = await params;
-  return toResponse(await updateStudent(actor, studentId, body.displayName, body.avatar));
+  return toResponse(
+    await updateStudent(actor, studentId, body.displayName, body.avatar, body.photoUrl),
+  );
 }
 
 export async function DELETE(

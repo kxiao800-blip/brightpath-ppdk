@@ -214,7 +214,11 @@ describe("course and snapshot cache (T7.5)", () => {
 
     expect(await getCachedActivities()).toEqual([sampleSummary()]);
     expect((await getCachedProgress())?.totalStars).toBe(1);
-    expect(await getCachedIdentity()).toEqual({ displayName: "Maya", avatar: "fox" });
+    expect(await getCachedIdentity()).toEqual({
+      displayName: "Maya",
+      avatar: "fox",
+      photoUrl: null,
+    });
   });
 
   it("collects unique course picture URLs for the service worker", () => {

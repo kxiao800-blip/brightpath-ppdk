@@ -23,7 +23,12 @@ export async function POST(req: Request): Promise<Response> {
   const role = staffRole(auth);
   if (!role) return forbidden();
 
-  const body = await readJson<{ name?: string; email?: string; password?: string }>(req);
+  const body = await readJson<{
+    name?: string;
+    email?: string;
+    password?: string;
+    photoUrl?: string | null;
+  }>(req);
   if (!body) {
     return Response.json({ error: "Invalid JSON body" }, { status: 400 });
   }

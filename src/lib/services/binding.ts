@@ -19,6 +19,7 @@ export interface ClassStudentInfo {
   id: string;
   displayName: string;
   avatar: string;
+  photoUrl: string | null;
   bound: boolean;
 }
 
@@ -56,7 +57,7 @@ export async function listClassStudents(
   const students = await prisma.student.findMany({
     where: { classId: klass.id, deletedAt: null },
     orderBy: { displayName: "asc" },
-    select: { id: true, displayName: true, avatar: true },
+    select: { id: true, displayName: true, avatar: true, photoUrl: true },
   });
 
   const activeBindings = await prisma.deviceBinding.findMany({
@@ -74,6 +75,7 @@ export async function listClassStudents(
         id: s.id,
         displayName: s.displayName,
         avatar: s.avatar,
+        photoUrl: s.photoUrl,
         bound: boundSet.has(s.id),
       })),
     },
@@ -93,7 +95,7 @@ export interface ConfirmBindingInput {
 export async function confirmBinding(
   input: ConfirmBindingInput,
 ): Promise<
-  ServiceResult<{ student: { displayName: string; avatar: string } }>
+  ServiceResult<{ student: { displayName: string; avatar: string; photoUrl: string | null } }>
 > {
   const code = input.classCode?.trim();
   const studentId = input.studentId?.trim();
@@ -190,7 +192,13 @@ export async function confirmBinding(
   // Response carries student info only — no teacher credential of any kind.
   return {
     ok: true,
-    data: { student: { displayName: student.displayName, avatar: student.avatar } },
+    data: {
+      student: {
+        displayName: student.displayName,
+        avatar: student.avatar,
+        photoUrl: student.photoUrl,
+      },
+    },
   };
 }
 
@@ -201,7 +209,7 @@ export async function resolveStudentSession(
   ServiceResult<{
     bindingId: string;
     studentId: string;
-    student: { displayName: string; avatar: string };
+    student: { displayName: string; avatar: string; photoUrl: string | null };
   }>
 > {
   const hash = tokenHash?.trim();
@@ -233,6 +241,7 @@ export async function resolveStudentSession(
       student: {
         displayName: binding.student.displayName,
         avatar: binding.student.avatar,
+        photoUrl: binding.student.photoUrl,
       },
     },
   };

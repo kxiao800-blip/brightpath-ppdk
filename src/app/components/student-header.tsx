@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { avatarEmoji } from "@/lib/avatar";
+import AvatarPhoto from "./avatar-photo";
 
 /**
  * Shared child-facing header: one obvious way back, the child's own avatar
@@ -12,12 +12,14 @@ export default function StudentHeader({
   title,
   subtitle,
   avatar,
+  photoUrl,
   backHref = "/home",
   trailing,
 }: {
   title: string;
   subtitle?: string;
   avatar?: string;
+  photoUrl?: string | null;
   backHref?: string;
   trailing?: React.ReactNode;
 }) {
@@ -35,8 +37,8 @@ export default function StudentHeader({
         </button>
         <div className="flex min-w-0 items-center gap-3">
           {avatar && (
-            <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-amber-50 text-3xl ring-2 ring-amber-200">
-              <span aria-hidden>{avatarEmoji(avatar)}</span>
+            <span className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-amber-50 text-3xl ring-2 ring-amber-200">
+              <AvatarPhoto avatar={avatar} photoUrl={photoUrl} emojiClassName="text-3xl" />
             </span>
           )}
           <div className="min-w-0">

@@ -86,9 +86,18 @@ export default function TeacherDashboardLayout({
           <USMBrand tone="light" compact />
           <div className="flex items-center gap-3">
             <span className="flex items-center gap-2 rounded-full bg-white/10 py-1 pl-1 pr-3">
-              <span className="flex h-9 w-9 items-center justify-center rounded-full bg-amber-300 text-sm font-extrabold text-indigo-900">
-                {initials || "T"}
-              </span>
+              {staff.user.photoUrl ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={staff.user.photoUrl}
+                  alt=""
+                  className="h-9 w-9 rounded-full object-cover ring-2 ring-white/60"
+                />
+              ) : (
+                <span className="flex h-9 w-9 items-center justify-center rounded-full bg-amber-300 text-sm font-extrabold text-indigo-900">
+                  {initials || "T"}
+                </span>
+              )}
               <span className="text-sm font-bold">
                 {staff.user.name}
                 <span className="ml-1 font-medium text-sky-100/70">({staff.user.role})</span>

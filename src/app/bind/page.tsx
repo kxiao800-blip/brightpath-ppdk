@@ -18,6 +18,7 @@ interface StudentInfo {
   id: string;
   displayName: string;
   avatar: string;
+  photoUrl: string | null;
   bound: boolean;
 }
 
@@ -170,7 +171,16 @@ export default function BindPage() {
                   aria-label={`Select ${student.displayName}${student.bound ? " (already bound)" : ""}`}
                   className="bp-card bp-card-hover relative flex min-h-40 flex-col items-center justify-center gap-2 px-4 py-6 text-6xl transition active:scale-95 disabled:pointer-events-none disabled:opacity-40"
                 >
-                  <span aria-hidden>{avatarEmoji(student.avatar)}</span>
+                  {student.photoUrl ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={student.photoUrl}
+                      alt=""
+                      className="h-24 w-24 rounded-[1.75rem] object-cover ring-4 ring-amber-200"
+                    />
+                  ) : (
+                    <span aria-hidden>{avatarEmoji(student.avatar)}</span>
+                  )}
                   <span className="text-xl font-extrabold text-slate-800">
                     {student.displayName}
                   </span>
@@ -195,9 +205,18 @@ export default function BindPage() {
         {step === "teacherConfirm" && selected && (
           <section className="bp-card bp-rise flex w-full max-w-md flex-col items-center gap-4 p-7">
             <div className="flex items-center gap-3 rounded-full bg-amber-50 px-6 py-3 ring-2 ring-amber-200">
-              <span className="text-5xl" aria-hidden>
-                {avatarEmoji(selected.avatar)}
-              </span>
+              {selected.photoUrl ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={selected.photoUrl}
+                  alt=""
+                  className="h-16 w-16 rounded-2xl object-cover ring-2 ring-white"
+                />
+              ) : (
+                <span className="text-5xl" aria-hidden>
+                  {avatarEmoji(selected.avatar)}
+                </span>
+              )}
               <span className="text-2xl font-extrabold text-slate-800">{selected.displayName}</span>
             </div>
             <h2 className="text-xl font-extrabold text-slate-800">Teacher confirmation</h2>

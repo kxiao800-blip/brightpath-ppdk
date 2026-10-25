@@ -16,6 +16,7 @@ const PROGRESS_KEY = "progress";
 export interface CachedIdentity {
   displayName: string;
   avatar: string;
+  photoUrl?: string | null;
 }
 
 export interface StudentProgressItemView {
@@ -49,7 +50,11 @@ export async function getCachedIdentity(): Promise<CachedIdentity | null> {
   if (!value || typeof value.displayName !== "string" || typeof value.avatar !== "string") {
     return null;
   }
-  return { displayName: value.displayName, avatar: value.avatar };
+  return {
+    displayName: value.displayName,
+    avatar: value.avatar,
+    photoUrl: typeof value.photoUrl === "string" ? value.photoUrl : null,
+  };
 }
 
 export async function cacheActivities(list: StudentActivitySummary[]): Promise<void> {

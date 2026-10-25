@@ -30,7 +30,11 @@ export default function TeacherLoginPage() {
       const data = (await res.json()) as {
         token?: string;
         expiresAt?: number;
-        user?: { name: string; role: "teacher" | "admin" };
+        user?: {
+          name: string;
+          role: "teacher" | "admin";
+          photoUrl?: string | null;
+        };
         error?: string;
       };
       if (!res.ok || !data.token || !data.expiresAt || !data.user) {
@@ -40,7 +44,11 @@ export default function TeacherLoginPage() {
       saveStaffSession({
         token: data.token,
         expiresAt: data.expiresAt,
-        user: { name: data.user.name, role: data.user.role },
+        user: {
+          name: data.user.name,
+          role: data.user.role,
+          photoUrl: data.user.photoUrl ?? null,
+        },
       });
       router.replace("/teacher");
     } catch {

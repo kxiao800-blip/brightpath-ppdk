@@ -96,6 +96,7 @@ export default function ProgressPage() {
         title="My stars"
         subtitle="Every star is yours to keep"
         avatar={session.student.avatar}
+        photoUrl={session.student.photoUrl}
         backHref="/home"
       />
 

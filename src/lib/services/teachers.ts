@@ -1,11 +1,13 @@
 import bcrypt from "bcryptjs";
 import { prisma } from "@/lib/db";
+import { isPhotoUrlOrNull } from "@/lib/image-upload";
 import { isUniqueViolation, type ServiceResult } from "@/lib/services/binding";
 
 /**
  * Teacher account management (T2.4, PRD F11) — admin only:
- * list accounts, create teacher accounts, reset passwords. A reset replaces
- * the stored bcrypt hash, so the old password stops working immediately.
+ * list accounts, create teacher accounts, reset passwords and set the staff
+ * portrait photo. A reset replaces the stored bcrypt hash, so the old
+ * password stops working immediately.
  */
 
 const BCRYPT_ROUNDS = 10;
@@ -17,6 +19,7 @@ export interface TeacherAccount {
   id: string;
   name: string;
   email: string;
+  photoUrl: string | null;
   role: "teacher" | "admin";
 }
 
@@ -24,12 +27,14 @@ function toAccount(user: {
   id: string;
   name: string;
   email: string;
+  photoUrl: string | null;
   role: "TEACHER" | "ADMIN";
 }): TeacherAccount {
   return {
     id: user.id,
     name: user.name,
     email: user.email,
+    photoUrl: user.photoUrl,
     role: user.role === "ADMIN" ? "admin" : "teacher",
   };
 }
@@ -43,7 +48,7 @@ export async function listTeachers(
   }
   const users = await prisma.user.findMany({
     orderBy: [{ role: "asc" }, { name: "asc" }],
-    select: { id: true, name: true, email: true, role: true },
+    select: { id: true, name: true, email: true, photoUrl: true, role: true },
   });
   return { ok: true, data: users.map(toAccount) };
 }
@@ -51,7 +56,7 @@ export async function listTeachers(
 /** Create a teacher account (admin only); email must be unique. */
 export async function createTeacher(
   actorRole: "teacher" | "admin",
-  input: { name?: string; email?: string; password?: string },
+  input: { name?: string; email?: string; password?: string; photoUrl?: string | null },
 ): Promise<ServiceResult<TeacherAccount>> {
   if (actorRole !== "admin") {
     return { ok: false, status: 403, error: "Only admins can manage teacher accounts" };
@@ -71,6 +76,10 @@ export async function createTeacher(
       error: `Password must be at least ${MIN_PASSWORD_LENGTH} characters`,
     };
   }
+  const photoUrl = input.photoUrl ?? null;
+  if (!isPhotoUrlOrNull(photoUrl)) {
+    return { ok: false, status: 400, error: "Photo must be an uploaded picture" };
+  }
 
   const existing = await prisma.user.findUnique({ where: { email } });
   if (existing) {
@@ -80,8 +89,8 @@ export async function createTeacher(
   const passwordHash = await bcrypt.hash(input.password, BCRYPT_ROUNDS);
   try {
     const user = await prisma.user.create({
-      data: { name, email, passwordHash, role: "TEACHER" },
-      select: { id: true, name: true, email: true, role: true },
+      data: { name, email, passwordHash, photoUrl, role: "TEACHER" },
+      select: { id: true, name: true, email: true, photoUrl: true, role: true },
     });
     return { ok: true, data: toAccount(user) };
   } catch (error) {
@@ -121,4 +130,30 @@ export async function resetPassword(
   const passwordHash = await bcrypt.hash(newPassword, BCRYPT_ROUNDS);
   await prisma.user.update({ where: { id: user.id }, data: { passwordHash } });
   return { ok: true, data: { id: user.id } };
+}
+
+/** Set or clear a staff portrait photo (admin only). */
+export async function updateTeacherPhoto(
+  actorRole: "teacher" | "admin",
+  userId: string | undefined,
+  photoUrl: string | null | undefined,
+): Promise<ServiceResult<{ id: string; photoUrl: string | null }>> {
+  if (actorRole !== "admin") {
+    return { ok: false, status: 403, error: "Only admins can manage teacher accounts" };
+  }
+  const id = userId?.trim();
+  if (!id) {
+    return { ok: false, status: 400, error: "userId is required" };
+  }
+  if (photoUrl === undefined || !isPhotoUrlOrNull(photoUrl)) {
+    return { ok: false, status: 400, error: "Photo must be an uploaded picture" };
+  }
+
+  const user = await prisma.user.findUnique({ where: { id }, select: { id: true } });
+  if (!user) {
+    return { ok: false, status: 404, error: "Account not found" };
+  }
+
+  await prisma.user.update({ where: { id: user.id }, data: { photoUrl } });
+  return { ok: true, data: { id: user.id, photoUrl } };
 }

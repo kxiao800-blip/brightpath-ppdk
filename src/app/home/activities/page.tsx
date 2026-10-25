@@ -95,6 +95,7 @@ export default function ActivitiesPage() {
         title="My activities"
         subtitle="Pick a picture to play"
         avatar={session.student.avatar}
+        photoUrl={session.student.photoUrl}
         backHref="/home"
         trailing={
           activities && activities.length > 0 ? (

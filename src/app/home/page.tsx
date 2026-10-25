@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { avatarEmoji } from "@/lib/avatar";
 import {
   cacheProgress,
   getCachedActivities,
@@ -17,6 +16,7 @@ import {
   studentFetch,
   type StudentSession,
 } from "@/lib/session/student-session";
+import AvatarPhoto from "../components/avatar-photo";
 import MorphButton from "../components/morph-button";
 import { USMBrand, USMFooter } from "../components/usm-brand";
 
@@ -99,8 +99,12 @@ export default function HomePage() {
         </header>
 
         <section className="bp-card bp-rise flex flex-col items-center gap-4 p-6 text-center sm:flex-row sm:text-left">
-          <span className="flex h-24 w-24 shrink-0 items-center justify-center rounded-[2rem] bg-amber-50 text-6xl ring-4 ring-amber-200">
-            <span aria-hidden>{avatarEmoji(session.student.avatar)}</span>
+          <span className="flex h-24 w-24 shrink-0 items-center justify-center overflow-hidden rounded-[2rem] bg-amber-50 text-6xl ring-4 ring-amber-200">
+            <AvatarPhoto
+              avatar={session.student.avatar}
+              photoUrl={session.student.photoUrl}
+              emojiClassName="text-6xl"
+            />
           </span>
           <div className="min-w-0 flex-1">
             <h1 className="truncate text-3xl font-extrabold tracking-tight text-slate-800">

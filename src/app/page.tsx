@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { avatarEmoji } from "@/lib/avatar";
 import { getCachedIdentity } from "@/lib/offline/cache";
 import {
   offlineSessionFromIdentity,
@@ -10,6 +9,7 @@ import {
   storeSession,
   type StudentSession,
 } from "@/lib/session/student-session";
+import AvatarPhoto from "./components/avatar-photo";
 import MorphButton from "./components/morph-button";
 import { USMBrand, USMFooter } from "./components/usm-brand";
 
@@ -106,9 +106,12 @@ export default function LoginPage() {
                   ariaLabel={`Log in as ${session.student.displayName}`}
                   className="!min-h-28 !px-6"
                 >
-                  <span className="text-5xl sm:text-6xl" aria-hidden>
-                    {avatarEmoji(session.student.avatar)}
-                  </span>
+                  <AvatarPhoto
+                    avatar={session.student.avatar}
+                    photoUrl={session.student.photoUrl}
+                    photoClassName="h-24 w-24 rounded-full object-cover ring-4 ring-white"
+                    emojiClassName="text-5xl sm:text-6xl"
+                  />
                   <span className="truncate text-3xl font-extrabold text-slate-900">
                     {session.student.displayName}
                   </span>

@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/db";
 import { isPresetAvatar } from "@/lib/avatar";
+import { isPhotoUrlOrNull } from "@/lib/image-upload";
 import type { ServiceResult } from "@/lib/services/binding";
 import {
   canAccessClass,
@@ -23,6 +24,7 @@ export interface StudentProfile {
   id: string;
   displayName: string;
   avatar: string;
+  photoUrl: string | null;
   bound: boolean;
 }
 
@@ -52,7 +54,7 @@ export async function listStudents(
   const students = await prisma.student.findMany({
     where: { classId: klass.id, deletedAt: null },
     orderBy: { displayName: "asc" },
-    select: { id: true, displayName: true, avatar: true },
+    select: { id: true, displayName: true, avatar: true, photoUrl: true },
   });
   const active = await prisma.deviceBinding.findMany({
     where: { studentId: { in: students.map((s) => s.id) }, status: "ACTIVE" },
@@ -75,6 +77,7 @@ export async function createStudent(
   classId: string | undefined,
   displayName: string | undefined,
   avatar: string | undefined,
+  photoUrl?: string | null,
 ): Promise<ServiceResult<StudentProfile>> {
   const name = validateDisplayName(displayName);
   if (!classId?.trim()) {
@@ -93,6 +96,10 @@ export async function createStudent(
   if (!avatar || !isPresetAvatar(avatar)) {
     return { ok: false, status: 400, error: "Avatar must be one of the preset avatars" };
   }
+  const photo = photoUrl ?? null;
+  if (!isPhotoUrlOrNull(photo)) {
+    return { ok: false, status: 400, error: "Photo must be an uploaded picture" };
+  }
 
   const klass = await prisma.class.findUnique({ where: { id: classId.trim() } });
   if (!klass) {
@@ -100,9 +107,18 @@ export async function createStudent(
   }
 
   const student = await prisma.student.create({
-    data: { classId: klass.id, displayName: name, avatar },
+    data: { classId: klass.id, displayName: name, avatar, photoUrl: photo },
   });
-  return { ok: true, data: { id: student.id, displayName: student.displayName, avatar: student.avatar, bound: false } };
+  return {
+    ok: true,
+    data: {
+      id: student.id,
+      displayName: student.displayName,
+      avatar: student.avatar,
+      photoUrl: student.photoUrl,
+      bound: false,
+    },
+  };
 }
 
 /** Update display name and/or avatar (undefined fields keep their value). */
@@ -111,6 +127,7 @@ export async function updateStudent(
   studentId: string | undefined,
   displayName: string | undefined,
   avatar: string | undefined,
+  photoUrl?: string | null,
 ): Promise<ServiceResult<StudentProfile>> {
   const id = studentId?.trim();
   if (!id) {
@@ -119,7 +136,7 @@ export async function updateStudent(
   if (!(await canAccessStudent(actor, id))) {
     return { ok: false, status: 403, error: "This student is not in your class" };
   }
-  const data: { displayName?: string; avatar?: string } = {};
+  const data: { displayName?: string; avatar?: string; photoUrl?: string | null } = {};
   if (displayName !== undefined) {
     const name = validateDisplayName(displayName);
     if (!name) {
@@ -136,6 +153,12 @@ export async function updateStudent(
       return { ok: false, status: 400, error: "Avatar must be one of the preset avatars" };
     }
     data.avatar = avatar;
+  }
+  if (photoUrl !== undefined) {
+    if (!isPhotoUrlOrNull(photoUrl)) {
+      return { ok: false, status: 400, error: "Photo must be an uploaded picture" };
+    }
+    data.photoUrl = photoUrl;
   }
   if (Object.keys(data).length === 0) {
     return { ok: false, status: 400, error: "Nothing to update" };
@@ -162,6 +185,7 @@ export async function updateStudent(
       id: updated.id,
       displayName: updated.displayName,
       avatar: updated.avatar,
+      photoUrl: updated.photoUrl,
       bound: active !== null,
     },
   };

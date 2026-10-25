@@ -18,7 +18,11 @@ describe("staff login", () => {
     expect(result.ok).toBe(true);
     if (!result.ok) return;
 
-    expect(result.data.user).toEqual({ name: "Ms. Farah", role: "teacher" });
+    expect(result.data.user).toEqual({
+      name: "Ms. Farah",
+      role: "teacher",
+      photoUrl: null,
+    });
     expect(result.data.expiresAt).toBeGreaterThan(Date.now());
 
     const claims = await verifySessionToken(result.data.token);

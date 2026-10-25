@@ -38,6 +38,7 @@ interface StudentRow {
   id: string;
   displayName: string;
   avatar: string;
+  photoUrl: string | null;
   bound: boolean;
 }
 
@@ -324,8 +325,13 @@ export default function AssignPage() {
                     onChange={() => toggleStudent(student.id)}
                     className="h-6 w-6 accent-sky-700"
                   />
-                  <span className="text-2xl" aria-hidden>
-                    {avatarEmoji(student.avatar)}
+                  <span className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-amber-50 text-2xl ring-2 ring-amber-200">
+                    {student.photoUrl ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img src={student.photoUrl} alt="" className="h-full w-full object-cover" />
+                    ) : (
+                      <span aria-hidden>{avatarEmoji(student.avatar)}</span>
+                    )}
                   </span>
                   <span className="min-w-0">
                     <span className="block truncate font-semibold text-slate-800">

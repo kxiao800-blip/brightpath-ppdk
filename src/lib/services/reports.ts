@@ -32,6 +32,7 @@ export interface StudentReportRow {
   id: string;
   displayName: string;
   avatar: string;
+  photoUrl: string | null;
   bound: boolean;
   assignedCount: number;
   completedCount: number;
@@ -84,6 +85,7 @@ export interface StudentReport {
     id: string;
     displayName: string;
     avatar: string;
+    photoUrl: string | null;
     className: string;
     classId: string;
     bound: boolean;
@@ -165,7 +167,7 @@ export async function getClassReport(
   const students = await prisma.student.findMany({
     where: { classId: klass.id, deletedAt: null },
     orderBy: { displayName: "asc" },
-    select: { id: true, displayName: true, avatar: true },
+    select: { id: true, displayName: true, avatar: true, photoUrl: true },
   });
   const studentIds = students.map((student) => student.id);
 
@@ -251,6 +253,7 @@ export async function getClassReport(
       id: student.id,
       displayName: student.displayName,
       avatar: student.avatar,
+      photoUrl: student.photoUrl,
       bound: lastSeenByStudent.has(student.id),
       assignedCount,
       completedCount,
@@ -296,6 +299,7 @@ export async function getStudentReport(
       id: true,
       displayName: true,
       avatar: true,
+      photoUrl: true,
       classId: true,
       class: { select: { name: true } },
     },
@@ -388,6 +392,7 @@ export async function getStudentReport(
         id: student.id,
         displayName: student.displayName,
         avatar: student.avatar,
+        photoUrl: student.photoUrl,
         className: student.class.name,
         classId: student.classId,
         bound: binding !== null,
