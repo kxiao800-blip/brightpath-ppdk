@@ -413,15 +413,6 @@ export default function ContentPage() {
               />
             </label>
             <label className="flex flex-col gap-1 text-sm font-semibold text-slate-700">
-              Title (Bahasa Melayu, optional)
-              <input
-                value={titleMs}
-                onChange={(event) => setTitleMs(event.target.value)}
-                maxLength={60}
-                className="min-h-12 rounded-xl border-2 border-slate-300 px-3 font-normal"
-              />
-            </label>
-            <label className="flex flex-col gap-1 text-sm font-semibold text-slate-700 sm:col-span-2">
               Activity type
               <select
                 value={engineType}
@@ -471,17 +462,6 @@ export default function ContentPage() {
                     value={group.promptEn}
                     onChange={(event) =>
                       updateGroup(groupIndex, { promptEn: event.target.value })
-                    }
-                    maxLength={120}
-                    className="min-h-12 rounded-xl border-2 border-slate-300 bg-white px-3 font-normal"
-                  />
-                </label>
-                <label className="flex flex-col gap-1 text-xs font-semibold text-slate-600">
-                  Same text (Bahasa Melayu, optional)
-                  <input
-                    value={group.promptMs}
-                    onChange={(event) =>
-                      updateGroup(groupIndex, { promptMs: event.target.value })
                     }
                     maxLength={120}
                     className="min-h-12 rounded-xl border-2 border-slate-300 bg-white px-3 font-normal"

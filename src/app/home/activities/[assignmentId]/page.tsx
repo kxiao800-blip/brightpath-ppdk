@@ -20,13 +20,11 @@ import { queueResult, raiseLocalBest } from "@/lib/offline/queue";
 import { syncPendingResults } from "@/lib/offline/sync";
 import {
   buildSpeechPlan,
-  missingMalayVoiceMessage,
   playPrerecorded,
   prepareSpeech,
   speakPlan,
   speechUnavailableMessage,
   stopSpeech,
-  voiceAvailability,
   waitForVoices,
 } from "@/lib/tts";
 import {
@@ -194,8 +192,8 @@ export default function ActivityPlayerPage() {
 
   /**
    * Read the current prompt aloud (PRD F4 engine ②). Uses a prerecorded clip
-   * when the pack ships one, otherwise system TTS. Malay is never read with an
-   * English voice: without the Malay pack we show install guidance instead.
+   * when the pack ships one, otherwise system TTS. English only for now:
+   * Malay prompts are stored in content but are not spoken or announced.
    */
   const speakPrompt = useCallback(async (current: EngineView) => {
     if (current.promptMode !== "listen") return;
@@ -211,19 +209,15 @@ export default function ActivityPlayerPage() {
     }
     // iPadOS exposes no voices until they finish loading; wait for the list
     // so the very first tap is not silent.
-    const voices = await waitForVoices();
-    const availability = voiceAvailability(voices);
+    await waitForVoices();
     const plan = buildSpeechPlan(
-      { textEn: current.promptEn, textMs: current.promptMs },
-      {
-        // English is always attempted: the browser can read it with its default
-        // voice even when the voice list is still empty.
-        english: availability.english || Boolean(current.promptEn?.trim()),
-        malay: availability.malay,
-      },
+      { textEn: current.promptEn, textMs: null },
+      // English is always attempted: the browser can read it with its default
+      // voice even when the voice list is still empty.
+      { english: Boolean(current.promptEn?.trim()), malay: false },
       { slow: true },
     );
-    setSpeechNotice(plan.needsMalayInstall ? missingMalayVoiceMessage() : null);
+    setSpeechNotice(null);
     if (plan.steps.length === 0) {
       setSpeechNotice(speechUnavailableMessage());
       return;
