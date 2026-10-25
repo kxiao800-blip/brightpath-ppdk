@@ -17,6 +17,7 @@ import {
   type StudentSession,
 } from "@/lib/session/student-session";
 import AvatarPhoto from "../components/avatar-photo";
+import LeaveTablet from "../components/leave-tablet";
 import MorphButton from "../components/morph-button";
 import { USMBrand, USMFooter } from "../components/usm-brand";
 
@@ -93,9 +94,12 @@ export default function HomePage() {
       <div className="mx-auto flex w-full max-w-5xl flex-col gap-6">
         <header className="flex items-center justify-between gap-4">
           <USMBrand compact />
-          <span className="bp-chip bg-white/80 text-slate-600 shadow-sm">
-            <span aria-hidden>🎒</span> My space
-          </span>
+          <div className="flex items-center gap-2">
+            <span className="bp-chip bg-white/80 text-slate-600 shadow-sm">
+              <span aria-hidden>🎒</span> My space
+            </span>
+            <LeaveTablet studentName={session.student.displayName} />
+          </div>
         </header>
 
         <section className="bp-card bp-rise flex flex-col items-center gap-4 p-6 text-center sm:flex-row sm:text-left">
@@ -168,7 +172,7 @@ export default function HomePage() {
           </section>
         </div>
 
-        {/* Student UI has no logout/unbind entry (PRD F1). */}
+        {/* Signing out needs a teacher (LeaveTablet in the header above). */}
         <USMFooter className="pb-4 pt-2" />
       </div>
     </main>
