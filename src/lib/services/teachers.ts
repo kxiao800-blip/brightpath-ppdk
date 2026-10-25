@@ -132,6 +132,74 @@ export async function resetPassword(
   return { ok: true, data: { id: user.id } };
 }
 
+/**
+ * Update a staff profile (admin only): display name and/or email. Changing
+ * the email changes the sign-in address; the current session stays valid
+ * because the JWT is not reissued here.
+ */
+export async function updateTeacherProfile(
+  actorRole: "teacher" | "admin",
+  userId: string | undefined,
+  input: { name?: string; email?: string },
+): Promise<ServiceResult<TeacherAccount>> {
+  if (actorRole !== "admin") {
+    return { ok: false, status: 403, error: "Only admins can manage teacher accounts" };
+  }
+  const id = userId?.trim();
+  if (!id) {
+    return { ok: false, status: 400, error: "userId is required" };
+  }
+
+  const data: { name?: string; email?: string } = {};
+  if (input.name !== undefined) {
+    const name = input.name.trim();
+    if (!name || name.length > MAX_NAME_LENGTH) {
+      return {
+        ok: false,
+        status: 400,
+        error: `Name is required (max ${MAX_NAME_LENGTH} characters)`,
+      };
+    }
+    data.name = name;
+  }
+  if (input.email !== undefined) {
+    const email = input.email.trim().toLowerCase();
+    if (!email || !EMAIL_PATTERN.test(email)) {
+      return { ok: false, status: 400, error: "A valid email address is required" };
+    }
+    data.email = email;
+  }
+  if (Object.keys(data).length === 0) {
+    return { ok: false, status: 400, error: "Nothing to update" };
+  }
+
+  const user = await prisma.user.findUnique({ where: { id } });
+  if (!user) {
+    return { ok: false, status: 404, error: "Account not found" };
+  }
+
+  if (data.email && data.email !== user.email) {
+    const clash = await prisma.user.findUnique({ where: { email: data.email } });
+    if (clash) {
+      return { ok: false, status: 409, error: "An account with this email already exists" };
+    }
+  }
+
+  try {
+    const updated = await prisma.user.update({
+      where: { id: user.id },
+      data,
+      select: { id: true, name: true, email: true, photoUrl: true, role: true },
+    });
+    return { ok: true, data: toAccount(updated) };
+  } catch (error) {
+    if (isUniqueViolation(error)) {
+      return { ok: false, status: 409, error: "An account with this email already exists" };
+    }
+    throw error;
+  }
+}
+
 /** Set or clear a staff portrait photo (admin only). */
 export async function updateTeacherPhoto(
   actorRole: "teacher" | "admin",

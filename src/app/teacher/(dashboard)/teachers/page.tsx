@@ -39,6 +39,9 @@ export default function TeachersPage() {
   const [resetId, setResetId] = useState<string | null>(null);
   const [resetPasswordValue, setResetPasswordValue] = useState("");
   const [photoId, setPhotoId] = useState<string | null>(null);
+  const [editId, setEditId] = useState<string | null>(null);
+  const [editName, setEditName] = useState("");
+  const [editEmail, setEditEmail] = useState("");
 
   useEffect(() => {
     const session = getStaffSession();
@@ -174,6 +177,41 @@ export default function TeachersPage() {
     }
   }
 
+  async function saveInfo(account: TeacherAccount) {
+    if (!staff) return;
+    setError(null);
+    setNotice(null);
+    setBusy(true);
+    try {
+      const res = await fetch(`/api/teacher/teachers/${account.id}`, {
+        method: "PATCH",
+        headers: {
+          "content-type": "application/json",
+          authorization: `Bearer ${staff.token}`,
+        },
+        body: JSON.stringify({ name: editName, email: editEmail }),
+      });
+      const data = (await res.json()) as TeacherAccount & { error?: string };
+      if (!res.ok) {
+        setError(data.error ?? "Could not save the details");
+        return;
+      }
+      setAccounts((previous) =>
+        previous?.map((item) =>
+          item.id === account.id
+            ? { ...item, name: data.name, email: data.email }
+            : item,
+        ) ?? previous,
+      );
+      setEditId(null);
+      setNotice(`Details updated for ${data.name}.`);
+    } catch {
+      setError("Cannot reach the server. Check the internet connection.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   function initialsFor(name: string): string {
     return name
       .split(" ")
@@ -280,12 +318,30 @@ export default function TeachersPage() {
                     <p className="truncate text-sm text-slate-500">{account.email}</p>
                   </div>
                 </div>
-                <div className="flex shrink-0 flex-col gap-2 sm:flex-row">
+                <div className="flex flex-wrap justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (editId === account.id) {
+                        setEditId(null);
+                        return;
+                      }
+                      setEditId(account.id);
+                      setEditName(account.name);
+                      setEditEmail(account.email);
+                      setPhotoId(null);
+                      setResetId(null);
+                    }}
+                    className="min-h-12 rounded-xl bg-slate-200 px-4 text-sm font-bold text-slate-700 transition active:scale-95"
+                  >
+                    Edit details
+                  </button>
                   <button
                     type="button"
                     onClick={() => {
                       setPhotoId(photoId === account.id ? null : account.id);
                       setResetId(null);
+                      setEditId(null);
                     }}
                     className="min-h-12 rounded-xl bg-sky-100 px-4 text-sm font-bold text-sky-800 transition active:scale-95"
                   >
@@ -297,6 +353,7 @@ export default function TeachersPage() {
                       setResetId(resetId === account.id ? null : account.id);
                       setResetPasswordValue("");
                       setPhotoId(null);
+                      setEditId(null);
                     }}
                     className="min-h-12 rounded-xl bg-slate-200 px-4 text-sm font-bold text-slate-700 transition active:scale-95"
                   >
@@ -304,6 +361,34 @@ export default function TeachersPage() {
                   </button>
                 </div>
               </div>
+              {editId === account.id && (
+                <div className="mt-4 flex flex-col gap-2 rounded-2xl bg-slate-50 p-4">
+                  <input
+                    type="text"
+                    value={editName}
+                    onChange={(e) => setEditName(e.target.value)}
+                    placeholder="Full name"
+                    maxLength={60}
+                    className="rounded-xl border-2 border-slate-300 px-4 py-2 text-lg focus:border-sky-500 focus:outline-none"
+                  />
+                  <input
+                    type="email"
+                    value={editEmail}
+                    onChange={(e) => setEditEmail(e.target.value)}
+                    placeholder="Email (used to sign in)"
+                    autoComplete="off"
+                    className="rounded-xl border-2 border-slate-300 px-4 py-2 text-lg focus:border-sky-500 focus:outline-none"
+                  />
+                  <button
+                    type="button"
+                    disabled={busy || !editName.trim() || !editEmail.trim()}
+                    onClick={() => saveInfo(account)}
+                    className="min-h-12 rounded-xl bg-sky-700 px-5 font-bold text-white transition active:scale-95 disabled:opacity-40"
+                  >
+                    Save details
+                  </button>
+                </div>
+              )}
               {photoId === account.id && (
                 <div className="mt-4 rounded-2xl bg-slate-50 p-4">
                   <PhotoPicker

@@ -1,12 +1,16 @@
 import { authenticate, forbidden, staffRole, unauthorized } from "@/lib/rbac";
 import { readJson, toResponse } from "@/lib/api-helpers";
-import { resetPassword, updateTeacherPhoto } from "@/lib/services/teachers";
+import {
+  resetPassword,
+  updateTeacherPhoto,
+  updateTeacherProfile,
+} from "@/lib/services/teachers";
 
 /**
  * PATCH /api/teacher/teachers/[userId] (T2.4, PRD F11) — admin only:
- * reset a staff password, or set/clear the staff portrait photo. A password
- * reset replaces the old bcrypt hash, so the previous password is invalid
- * immediately.
+ * edit the staff name/email, reset a password, or set/clear the portrait
+ * photo. A password reset replaces the old bcrypt hash, so the previous
+ * password is invalid immediately.
  */
 
 export async function PATCH(
@@ -18,7 +22,12 @@ export async function PATCH(
   const role = staffRole(auth);
   if (!role) return forbidden();
 
-  const body = await readJson<{ newPassword?: string; photoUrl?: string | null }>(req);
+  const body = await readJson<{
+    name?: string;
+    email?: string;
+    newPassword?: string;
+    photoUrl?: string | null;
+  }>(req);
   if (!body) {
     return Response.json({ error: "Invalid JSON body" }, { status: 400 });
   }
@@ -27,5 +36,10 @@ export async function PATCH(
   if ("photoUrl" in body) {
     return toResponse(await updateTeacherPhoto(role, userId, body.photoUrl));
   }
-  return toResponse(await resetPassword(role, userId, body.newPassword));
+  if ("newPassword" in body) {
+    return toResponse(await resetPassword(role, userId, body.newPassword));
+  }
+  return toResponse(
+    await updateTeacherProfile(role, userId, { name: body.name, email: body.email }),
+  );
 }

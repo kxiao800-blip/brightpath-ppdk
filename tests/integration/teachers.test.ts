@@ -8,6 +8,7 @@ import {
   listTeachers,
   resetPassword,
   updateTeacherPhoto,
+  updateTeacherProfile,
 } from "@/lib/services/teachers";
 
 /**
@@ -49,6 +50,12 @@ describe("admin-only boundary", () => {
 
   it("rejects a teacher from resetting a password with 403", async () => {
     const result = await resetPassword("teacher", "some-id", "Whatever123");
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.status).toBe(403);
+  });
+
+  it("rejects a teacher from editing staff details with 403", async () => {
+    const result = await updateTeacherProfile("teacher", "some-id", { name: "Nope" });
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.status).toBe(403);
   });
@@ -110,6 +117,76 @@ describe("admin management", () => {
     const cleared = await updateTeacherPhoto("admin", created.data.id, null);
     expect(cleared.ok).toBe(true);
     if (cleared.ok) expect(cleared.data.photoUrl).toBeNull();
+  });
+
+  it("edits a teacher's name and email, and the new email signs in", async () => {
+    const created = await createTeacher("admin", {
+      name: "Old Name",
+      email: `edit-${randomUUID().slice(0, 8)}@brightpath.test`,
+      password: "EditPass123!",
+    });
+    if (!created.ok) throw new Error("setup create failed");
+    createdUserIds.push(created.data.id);
+
+    const newEmail = `edited-${randomUUID().slice(0, 8)}@brightpath.test`;
+    const updated = await updateTeacherProfile("admin", created.data.id, {
+      name: "New Name",
+      email: newEmail,
+    });
+    expect(updated.ok).toBe(true);
+    if (!updated.ok) return;
+    expect(updated.data).toMatchObject({ name: "New Name", email: newEmail });
+
+    const listed = await listTeachers("admin");
+    expect(listed.ok).toBe(true);
+    if (listed.ok) {
+      expect(listed.data.find((a) => a.id === created.data.id)).toMatchObject({
+        name: "New Name",
+        email: newEmail,
+      });
+    }
+
+    // the old address no longer signs in; the new one does
+    expect((await loginStaff(created.data.email, "EditPass123!")).ok).toBe(false);
+    const login = await loginStaff(newEmail, "EditPass123!");
+    expect(login.ok).toBe(true);
+    if (login.ok) expect(login.data.user.name).toBe("New Name");
+  });
+
+  it("validates staff detail edits: duplicates 409, bad values 400, unknown 404", async () => {
+    const created = await createTeacher("admin", {
+      name: "Edit Cases",
+      email: `edit-cases-${randomUUID().slice(0, 8)}@brightpath.test`,
+      password: "EditPass123!",
+    });
+    if (!created.ok) throw new Error("setup create failed");
+    createdUserIds.push(created.data.id);
+
+    const duplicate = await updateTeacherProfile("admin", created.data.id, {
+      email: ADMIN.email,
+    });
+    expect(duplicate).toMatchObject({ ok: false, status: 409 });
+
+    const badEmail = await updateTeacherProfile("admin", created.data.id, {
+      email: "not-an-email",
+    });
+    expect(badEmail).toMatchObject({ ok: false, status: 400 });
+
+    const badName = await updateTeacherProfile("admin", created.data.id, { name: "  " });
+    expect(badName).toMatchObject({ ok: false, status: 400 });
+
+    const nothing = await updateTeacherProfile("admin", created.data.id, {});
+    expect(nothing).toMatchObject({ ok: false, status: 400 });
+
+    const unknown = await updateTeacherProfile("admin", "ghost-id", { name: "Ghost" });
+    expect(unknown).toMatchObject({ ok: false, status: 404 });
+
+    // the same email re-saved on the same account is not a duplicate clash
+    const same = await updateTeacherProfile("admin", created.data.id, {
+      email: created.data.email,
+      name: created.data.name,
+    });
+    expect(same.ok).toBe(true);
   });
 
   it("rejects duplicate emails with 409", async () => {
