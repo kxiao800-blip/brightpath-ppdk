@@ -1,4 +1,4 @@
-import { prisma } from "@/lib/db";
+import { repo } from "@/lib/repositories";
 
 /**
  * Class ownership (F11 role split, 2026-10-25).
@@ -36,7 +36,7 @@ export async function canAccessClass(
   if (actor.role === "admin") return Boolean(classId);
   const id = classId?.trim();
   if (!id) return false;
-  const klass = await prisma.class.findUnique({
+  const klass = await repo.learningClass.findUnique({
     where: { id },
     select: { teacherId: true },
   });
@@ -55,7 +55,7 @@ export async function canAccessStudent(
   if (actor.role === "admin") return Boolean(studentId);
   const id = studentId?.trim();
   if (!id) return false;
-  const student = await prisma.student.findUnique({
+  const student = await repo.student.findUnique({
     where: { id },
     select: { class: { select: { teacherId: true } } },
   });
@@ -66,7 +66,7 @@ export async function canAccessStudent(
 /** Class ids a teacher may touch; `null` means every class (admin). */
 export async function visibleClassIds(actor: StaffActor): Promise<string[] | null> {
   if (actor.role === "admin") return null;
-  const classes = await prisma.class.findMany({
+  const classes = await repo.learningClass.findMany({
     where: { teacherId: actor.userId },
     select: { id: true },
   });

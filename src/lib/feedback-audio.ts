@@ -17,9 +17,14 @@ function getContext(): AudioContext | null {
   if (!context) {
     const Ctor = window.AudioContext ?? (window as AudioWindow).webkitAudioContext;
     if (!Ctor) return null;
-    context = new Ctor();
+    try {
+      context = new Ctor({ latencyHint: "interactive" });
+    } catch {
+      // A device with no available audio output must still accept answers.
+      return null;
+    }
   }
-  if (context.state === "suspended") void context.resume();
+  if (context.state === "suspended") void context.resume().catch(() => undefined);
   return context;
 }
 

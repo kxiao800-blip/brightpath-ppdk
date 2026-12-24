@@ -8,7 +8,9 @@ import {
   getStaffSession,
   type StaffSession,
 } from "@/lib/staff-session";
-import { USMBrand, USMFooter } from "../../components/usm-brand";
+import { Icon, type IconName } from "../../components/icons";
+import StaffLoading from "../../components/staff-loading";
+import { USMBrand } from "../../components/usm-brand";
 
 /**
  * Teacher dashboard shell (T2.1). Every page under /teacher except the login
@@ -21,13 +23,20 @@ import { USMBrand, USMFooter } from "../../components/usm-brand";
 
 const EXPIRY_CHECK_MS = 15_000;
 
-const NAV = [
-  { href: "/teacher", label: "Overview" },
-  { href: "/teacher/classes", label: "Classes" },
-  { href: "/teacher/assignments", label: "Assign" },
-  { href: "/teacher/reports", label: "Reports" },
-  { href: "/teacher/content", label: "Content" },
+interface NavItem {
+  href: string;
+  label: string;
+  icon: IconName;
+}
+
+const NAV: NavItem[] = [
+  { href: "/teacher", label: "Overview", icon: "overview" },
+  { href: "/teacher/classes", label: "Classes", icon: "people" },
+  { href: "/teacher/content", label: "Content", icon: "content" },
+  { href: "/teacher/assignments", label: "Assign", icon: "assign" },
+  { href: "/teacher/reports", label: "Reports", icon: "report" },
 ];
+const ADMIN_NAV: NavItem = { href: "/teacher/teachers", label: "Teachers", icon: "teacher" };
 
 export default function TeacherDashboardLayout({
   children,
@@ -39,9 +48,10 @@ export default function TeacherDashboardLayout({
   const [staff, setStaff] = useState<StaffSession | null>(null);
 
   useEffect(() => {
+    const login = "/teacher/login?next=" + encodeURIComponent(pathname);
     const session = getStaffSession();
     if (!session) {
-      router.replace("/teacher/login");
+      router.replace(login);
       return;
     }
     setStaff(session);
@@ -51,11 +61,11 @@ export default function TeacherDashboardLayout({
     const timer = window.setInterval(() => {
       if (!getStaffSession()) {
         window.clearInterval(timer);
-        router.replace("/teacher/login");
+        router.replace(login);
       }
     }, EXPIRY_CHECK_MS);
     return () => window.clearInterval(timer);
-  }, [router]);
+  }, [pathname, router]);
 
   function signOut() {
     clearStaffSession();
@@ -64,8 +74,8 @@ export default function TeacherDashboardLayout({
 
   if (!staff) {
     return (
-      <div className="bp-sky-page flex min-h-screen items-center justify-center">
-        <p className="text-xl font-extrabold text-slate-600">Loading…</p>
+      <div className="bp-page flex items-center justify-center">
+        <StaffLoading />
       </div>
     );
   }
@@ -77,72 +87,68 @@ export default function TeacherDashboardLayout({
     .slice(0, 2)
     .toUpperCase();
 
-  const navItems = staff.user.role === "admin" ? [...NAV, { href: "/teacher/teachers", label: "Teachers" }] : NAV;
+  const navItems = staff.user.role === "admin" ? [...NAV, ADMIN_NAV] : NAV;
 
   return (
-    <div className="bp-sky-page flex min-h-screen flex-col">
-      <header className="sticky top-0 z-30 bg-gradient-to-r from-indigo-900 via-sky-800 to-sky-700 text-white shadow-lg shadow-sky-900/20">
-        <div className="mx-auto flex w-full max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3 md:px-6">
-          <USMBrand tone="light" compact />
-          <div className="flex items-center gap-3">
-            <span className="flex items-center gap-2 rounded-full bg-white/10 py-1 pl-1 pr-3">
-              {staff.user.photoUrl ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  src={staff.user.photoUrl}
-                  alt=""
-                  className="h-9 w-9 rounded-full object-cover ring-2 ring-white/60"
-                />
-              ) : (
-                <span className="flex h-9 w-9 items-center justify-center rounded-full bg-amber-300 text-sm font-extrabold text-indigo-900">
-                  {initials || "T"}
-                </span>
-              )}
-              <span className="text-sm font-bold">
-                {staff.user.name}
-                <span className="ml-1 font-medium text-sky-100/70">({staff.user.role})</span>
-              </span>
-            </span>
-            <button
-              type="button"
-              onClick={signOut}
-              className="min-h-10 rounded-full bg-white/10 px-4 text-sm font-bold text-white transition hover:bg-rose-500 active:scale-95"
-            >
-              Sign out
-            </button>
-          </div>
+    <div className="bp-page bp-staff lg:grid lg:grid-cols-[16rem_minmax(0,1fr)]">
+      <aside className="bp-rail z-30 flex flex-col gap-3 bg-white px-4 py-3 max-lg:sticky max-lg:top-0 max-lg:border-b max-lg:border-line lg:sticky lg:top-0 lg:h-dvh lg:gap-8 lg:border-r lg:border-line lg:px-5 lg:py-6">
+        <div className="flex items-center justify-between gap-3">
+          <USMBrand />
+          <button type="button" onClick={signOut} className="bp-btn bp-btn-quiet lg:hidden">
+            <Icon name="signOut" className="h-5 w-5" /> Sign out
+          </button>
         </div>
 
         <nav
           aria-label="Teacher sections"
-          className="mx-auto flex w-full max-w-7xl items-center gap-1 overflow-x-auto px-3 pb-2 md:px-5"
+          className="bp-nav -mx-1 flex gap-1 overflow-x-auto px-1 pb-1 lg:flex-col"
         >
           {navItems.map((item) => {
             const active =
               item.href === "/teacher"
                 ? pathname === "/teacher"
-                : pathname.startsWith(item.href);
+                : pathname.startsWith(item.href) ||
+                  (item.href === "/teacher/reports" && pathname.startsWith("/teacher/students"));
             return (
               <Link
                 key={item.href}
                 href={item.href}
                 aria-current={active ? "page" : undefined}
-                className={`whitespace-nowrap rounded-full px-4 py-2 text-sm font-bold transition ${
-                  active
-                    ? "bg-white text-indigo-900 shadow"
-                    : "text-sky-100/85 hover:bg-white/10 hover:text-white"
+                className={`flex min-h-12 shrink-0 items-center gap-3 rounded-xl px-4 font-medium transition-colors ${
+                  active ? "bg-lake text-white" : "text-soft hover:bg-lake-wash hover:text-ink"
                 }`}
               >
+                <Icon name={item.icon} className="h-5 w-5" />
                 {item.label}
               </Link>
             );
           })}
         </nav>
-      </header>
 
-      <main className="mx-auto w-full max-w-7xl flex-1 p-4 md:p-6">{children}</main>
+        <div className="mt-auto hidden flex-col gap-3 border-t border-line pt-5 lg:flex">
+          <div className="flex items-center gap-3">
+            <span className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-full bg-sun font-semibold">
+              {staff.user.photoUrl ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={staff.user.photoUrl} alt="" className="h-full w-full object-cover" />
+              ) : (
+                initials || "T"
+              )}
+            </span>
+            <span className="min-w-0 leading-snug">
+              <span className="block truncate font-semibold">{staff.user.name}</span>
+              <span className="block text-sm capitalize text-soft">{staff.user.role}</span>
+            </span>
+          </div>
+          <button type="button" onClick={signOut} className="bp-btn">
+            <Icon name="signOut" className="h-5 w-5" /> Sign out
+          </button>
+        </div>
+      </aside>
 
-      <USMFooter className="px-4 pb-5 pt-2" />
+      <main className="min-w-0 px-4 py-6 sm:px-8 sm:py-9">
+        <div key={pathname} className="bp-workspace mx-auto w-full max-w-5xl">{children}</div>
+      </main>
     </div>
   );
 }

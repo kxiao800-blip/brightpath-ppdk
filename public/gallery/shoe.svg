@@ -1,8 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" role="img" aria-label="shoe">
-  <rect width="128" height="128" rx="24" fill="#F3E5F5"/>
-  <path d="M22 78 q0-18 18-18 h18 l10 12 h22 q16 0 16 16 v8 h-84Z" fill="#7E57C2"/>
-  <path d="M22 88 h84 v8 a6 6 0 0 1-6 6 H28 a6 6 0 0 1-6-6Z" fill="#5E35B1"/>
-  <path d="M42 66 q0-8 8-8 h10 l8 12 h-26Z" fill="#9575CD"/>
-  <path d="M40 78 q14 4 28 0" stroke="#FFFFFF" stroke-width="3" fill="none" stroke-linecap="round" opacity="0.8"/>
-  <path d="M56 72 l6 8 M66 72 l6 8 M76 72 l6 8" stroke="#FFFFFF" stroke-width="2.6" stroke-linecap="round"/>
-</svg>

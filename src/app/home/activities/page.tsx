@@ -1,10 +1,12 @@
 "use client";
 
-import Image from "next/image";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 import { useRouter } from "next/navigation";
 import type { StudentActivitySummary } from "@/engines/content";
+import type { LearningCategory } from "@/lib/entities";
+import { LEARNING_CATEGORIES } from "@/lib/learning-category";
 import { getCachedActivities } from "@/lib/offline/cache";
+import { localBestIncludingPending } from "@/lib/offline/queue";
 import { prefetchActivitiesForOffline } from "@/lib/offline/sync";
 import {
   clearStoredSession,
@@ -12,19 +14,32 @@ import {
   studentFetch,
   type StudentSession,
 } from "@/lib/session/student-session";
+import ActivityPicture from "../../components/activity-picture";
+import { areaOf, CATEGORY_STYLE } from "../../components/category";
+import { Icon, PlayIcon, StarRow } from "../../components/icons";
 import MorphButton from "../../components/morph-button";
-import StudentHeader, { OfflineNotice } from "../../components/student-header";
-import { USMFooter } from "../../components/usm-brand";
+import StudentHeader, { OfflineNotice, PageLoading } from "../../components/student-header";
+
+/** Stars on this tablet count even before they reach the school server. */
+async function withLocalStars(list: StudentActivitySummary[]): Promise<StudentActivitySummary[]> {
+  const bests = await localBestIncludingPending();
+  return list.map((item) => ({
+    ...item,
+    bestStars: Math.max(item.bestStars, bests[item.assignmentId] ?? 0),
+  }));
+}
 
 /**
- * My activities (T4.3 queue, F3 card list): icon cards, one tap to play.
- * Pictures carry the meaning so a child who cannot read can pick an activity.
+ * My activities (T4.3 queue, F3 card list). One suggested activity on top, so
+ * a child never has to choose from a wall of cards; everything else follows,
+ * filterable by learning area. Each card is a single big button.
  */
 export default function ActivitiesPage() {
   const router = useRouter();
   const [session, setSession] = useState<StudentSession | null>(null);
   const [activities, setActivities] = useState<StudentActivitySummary[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState(false);
+  const [selected, setSelected] = useState<LearningCategory | null>(null);
   const [offlineUsed, setOfflineUsed] = useState(false);
 
   useEffect(() => {
@@ -47,10 +62,12 @@ export default function ActivitiesPage() {
           }
           if (res.ok) {
             const data = (await res.json()) as StudentActivitySummary[];
+            const shown = await withLocalStars(data);
             if (cancelled) return;
-            setActivities(data);
+            setActivities(shown);
             // Download content + pictures so the next start works offline (T7.5).
-            void prefetchActivitiesForOffline(data, stored.token);
+            const token = getStoredSession()?.token;
+            if (token) void prefetchActivitiesForOffline(data, token).catch(() => undefined);
             return;
           }
         } catch {
@@ -58,13 +75,13 @@ export default function ActivitiesPage() {
         }
       }
 
-      const cached = await getCachedActivities();
+      const cached = await withLocalStars(await getCachedActivities());
       if (cancelled) return;
       if (cached.length > 0) {
         setActivities(cached);
         setOfflineUsed(true);
       } else {
-        setError("Can't reach the school server right now. Please try again.");
+        setError(true);
       }
     })();
 
@@ -73,133 +90,130 @@ export default function ActivitiesPage() {
     };
   }, [router]);
 
-  if (!session) {
-    return (
-      <main className="bp-sky-page flex min-h-screen items-center justify-center">
-        <p className="text-xl font-extrabold text-slate-600">Loading…</p>
-      </main>
-    );
-  }
+  if (!session) return <PageLoading />;
 
-  const coverTints = [
-    "bg-sky-50 ring-sky-100",
-    "bg-amber-50 ring-amber-100",
-    "bg-emerald-50 ring-emerald-100",
-    "bg-violet-50 ring-violet-100",
-    "bg-rose-50 ring-rose-100",
-  ];
+  // Something new first, otherwise the one with the most stars still to win.
+  const areas = (Object.keys(LEARNING_CATEGORIES) as LearningCategory[]).filter((area) =>
+    activities?.some((item) => areaOf(item) === area),
+  );
+  const items = (activities ?? []).filter((item) => !selected || areaOf(item) === selected);
+  const next = items.length
+    ? items.reduce((best, item) => (item.bestStars < best.bestStars ? item : best))
+    : null;
+  const remaining = items.filter((item) => item !== next);
+  const open = (item: StudentActivitySummary) =>
+    router.push(`/home/activities/${item.assignmentId}`);
 
   return (
-    <main className="bp-sky-page flex min-h-screen flex-col gap-5 px-4 pb-8 pt-2 md:px-8">
-      <StudentHeader
-        title="My activities"
-        subtitle="Pick a picture to play"
-        avatar={session.student.avatar}
-        photoUrl={session.student.photoUrl}
-        backHref="/home"
-        trailing={
-          activities && activities.length > 0 ? (
-            <span className="bp-chip hidden bg-white/80 text-slate-600 shadow-sm sm:inline-flex">
-              {activities.length} games
-            </span>
-          ) : undefined
-        }
-      />
+    <main className="bp-page bp-library px-4 py-5 sm:px-8 sm:py-7">
+      <div className="mx-auto flex w-full max-w-5xl flex-col gap-8">
+        <StudentHeader
+          title="My activities"
+          avatar={session.student.avatar}
+          photoUrl={session.student.photoUrl}
+        />
 
-      <div className="mx-auto flex w-full max-w-6xl flex-col gap-5">
-        {offlineUsed && <OfflineNotice>Offline — these are your saved activities</OfflineNotice>}
+        {offlineUsed && <OfflineNotice>No internet. These are saved on your tablet.</OfflineNotice>}
 
         {error && (
-          <p role="alert" className="bp-card p-5 text-center text-lg font-bold text-rose-600">
-            {error}
-          </p>
-        )}
-
-        {activities === null && !error && (
-          <section className="grid grid-cols-2 gap-4 md:grid-cols-3 md:gap-6" aria-label="Loading activities">
-            {[0, 1, 2, 3, 4, 5].map((key) => (
-              <div key={key} className="bp-card flex min-h-56 animate-pulse flex-col items-center justify-center gap-4 p-5">
-                <span className="h-20 w-20 rounded-2xl bg-slate-200/80" />
-                <span className="h-4 w-24 rounded-full bg-slate-200/80" />
-                <span className="h-12 w-28 rounded-full bg-slate-200/80" />
-              </div>
-            ))}
-          </section>
-        )}
-
-        {activities !== null && activities.length === 0 && (
-          <div className="bp-card bp-rise flex flex-col items-center gap-4 p-10 text-center">
-            <span className="text-7xl" aria-hidden>
-              🌤️
-            </span>
-            <p className="text-xl font-bold text-slate-600">
-              Nothing here yet. Your teacher will add something soon!
-            </p>
+          <div role="alert" className="bp-card flex flex-col items-center gap-5 p-10 text-center">
+            <Icon name="cloudAlert" className="h-20 w-20 text-lake" />
+            <p className="text-2xl font-semibold">We can’t reach the school yet.</p>
+            <MorphButton onClick={() => window.location.reload()}>Try again</MorphButton>
           </div>
         )}
 
-        {activities !== null && activities.length > 0 && (
-          <section className="bp-stagger grid grid-cols-2 gap-4 md:grid-cols-3 md:gap-6">
-            {activities.map((activity, index) => (
-              <article
-                key={activity.assignmentId}
-                className="bp-card bp-card-hover flex min-h-56 flex-col items-center justify-between gap-3 p-5 text-center md:min-h-64"
+        {activities === null && !error && (
+          <div role="status" aria-label="Loading activities" className="flex flex-col gap-8">
+            <div className="h-56 animate-pulse rounded-[2rem] bg-white" />
+            <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
+              {[0, 1, 2, 3].map((key) => (
+                <div key={key} className="h-52 animate-pulse rounded-[2rem] bg-white" />
+              ))}
+            </div>
+          </div>
+        )}
+
+        {activities?.length === 0 && (
+          <p className="bp-card p-12 text-center text-2xl font-semibold">
+            Nothing here yet. Your teacher will add something soon.
+          </p>
+        )}
+
+        {areas.length > 1 && (
+          <div role="group" aria-label="Learning area" className="bp-filters flex flex-wrap gap-2">
+            {[null, ...areas].map((area) => (
+              <button
+                key={area ?? "all"}
+                type="button"
+                aria-pressed={selected === area}
+                onClick={() => setSelected(area)}
+                className="flex min-h-16 flex-auto items-center justify-center gap-2 rounded-2xl bg-white px-3 font-semibold"
               >
-                <div
-                  className={`flex h-24 w-24 items-center justify-center rounded-[1.6rem] ring-4 md:h-28 md:w-28 ${
-                    coverTints[index % coverTints.length]
-                  }`}
-                >
-                  {activity.coverImageUrl ? (
-                    <Image
-                      src={activity.coverImageUrl}
-                      alt=""
-                      width={120}
-                      height={120}
-                      unoptimized
-                      className="h-20 w-20 object-contain md:h-24 md:w-24"
-                    />
-                  ) : (
-                    <span className="text-6xl" aria-hidden>
-                      🧩
-                    </span>
-                  )}
-                </div>
-
-                <div className="flex flex-col items-center gap-1">
-                  <h2 className="text-base font-extrabold leading-tight text-slate-800">
-                    {activity.titleEn}
-                  </h2>
-                  <span
-                    className="flex items-center gap-0.5 text-lg"
-                    aria-label={`${activity.bestStars} of 3 stars`}
-                  >
-                    {[1, 2, 3].map((star) => (
-                      <span
-                        key={star}
-                        aria-hidden
-                        className={star <= activity.bestStars ? "" : "opacity-25 grayscale"}
-                      >
-                        ⭐
-                      </span>
-                    ))}
-                  </span>
-                </div>
-
-                <MorphButton
-                  variant={index % 2 === 0 ? "primary" : "mint"}
-                  size="md"
-                  onClick={() => router.push(`/home/activities/${activity.assignmentId}`)}
-                  ariaLabel={`Play ${activity.titleEn}`}
-                >
-                  <span aria-hidden>▶</span> {activity.bestStars > 0 ? "Again" : "Play"}
-                </MorphButton>
-              </article>
+                <Icon
+                  name={area ?? "overview"}
+                  className={`h-6 w-6 shrink-0 ${area ? CATEGORY_STYLE[area].text : "text-lake"}`}
+                />
+                {area ? LEARNING_CATEGORIES[area].label : "All"}
+              </button>
             ))}
+          </div>
+        )}
+
+        {next && (
+          <section
+            key={next.assignmentId}
+            aria-label="Next activity"
+            className="bp-card bp-rise bp-feature flex items-center gap-5 p-5 sm:gap-7 sm:p-7"
+          >
+            <ActivityPicture
+              src={next.coverImageUrl}
+              engineType={next.engineType}
+              area={areaOf(next)}
+              className="h-24 w-24 sm:h-36 sm:w-36"
+            />
+            <div className="grid min-w-0 flex-1 items-center gap-2 sm:grid-cols-[1fr_auto] sm:gap-x-6">
+              <h2 className="break-words text-2xl font-bold tracking-tight sm:self-end sm:text-4xl">{next.titleEn}</h2>
+              <span className="sm:col-start-1 sm:self-start"><StarRow count={next.bestStars} className="h-8 w-8" /></span>
+              <span className="justify-self-start rounded-full sm:col-start-2 sm:row-span-2 sm:row-start-1">
+                <MorphButton
+                  variant="sun"
+                  onClick={() => open(next)}
+                  ariaLabel={`Play ${next.titleEn}`}
+                  className="min-h-16 px-6 sm:px-12"
+                >
+                  <PlayIcon className="h-7 w-7" /> Play
+                </MorphButton>
+              </span>
+            </div>
           </section>
         )}
 
-        <USMFooter className="pt-2" />
+        {remaining.length > 0 && (
+          <section aria-label="More activities" className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 sm:gap-5">
+            {remaining.map((item, index) => (
+              <button
+                key={item.assignmentId}
+                type="button"
+                onClick={() => open(item)}
+                aria-label={`Play ${item.titleEn}. ${item.bestStars} of 3 stars`}
+                style={{ "--i": index } as CSSProperties}
+                className="bp-card bp-press bp-tile flex min-h-48 flex-col items-center gap-3 p-3 sm:p-4 text-center"
+              >
+                <ActivityPicture
+                  src={item.coverImageUrl}
+                  engineType={item.engineType}
+                  area={areaOf(item)}
+                  className="h-24 w-full sm:h-28"
+                />
+                <span className="flex flex-1 items-center text-lg font-semibold leading-snug">
+                  {item.titleEn}
+                </span>
+                <StarRow count={item.bestStars} />
+              </button>
+            ))}
+          </section>
+        )}
       </div>
     </main>
   );

@@ -10,14 +10,16 @@ import {
   type StudentSession,
 } from "@/lib/session/student-session";
 import AvatarPhoto from "./components/avatar-photo";
+import { Icon, PlayIcon, type IconName } from "./components/icons";
 import MorphButton from "./components/morph-button";
-import { USMBrand, USMFooter } from "./components/usm-brand";
+import Scenery, { StoryStar } from "./components/scenery";
+import { USMBrand } from "./components/usm-brand";
 
 /**
  * Login page = app root (PRD F2: the ONLY daily entry). Every app start
  * lands here. Two entries exist, nothing else:
- *  - the student's avatar as a big one-tap button (>=64px touch target)
- *  - a small teacher icon (adult gate -> password required)
+ *  - the student's own picture as one big button
+ *  - a small teacher entrance (adult gate -> password required)
  * No path skips this page into /home (see /home guard).
  */
 export default function LoginPage() {
@@ -62,118 +64,107 @@ export default function LoginPage() {
   }, []);
 
   return (
-    <main className="bp-sky-page relative flex min-h-screen flex-col items-center justify-center overflow-hidden px-5 pb-24 pt-10">
-      {/* Quiet, non-interactive ambience. Hidden from assistive tech. */}
-      <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
-        <span className="bp-float absolute left-[8%] top-[12%] h-24 w-24 rounded-[2rem] bg-white/50 blur-sm" />
-        <span className="bp-float-slow absolute right-[10%] top-[18%] h-16 w-16 rounded-full bg-amber-200/60" />
-        <span className="bp-float absolute bottom-[14%] left-[16%] h-12 w-12 rotate-12 rounded-2xl bg-emerald-200/60" />
-        <span className="bp-float-slow absolute bottom-[20%] right-[14%] h-20 w-20 rounded-[2rem] bg-sky-200/50" />
-      </div>
+    <main className="bp-page relative flex flex-col overflow-hidden px-5 py-6 sm:px-8">
+      <Scenery />
 
-      <div className="relative z-10 flex w-full max-w-xl flex-col items-center gap-7">
-        <USMBrand className="bp-rise" />
+      <header className="relative flex items-center justify-between gap-3 sm:px-4">
+        <USMBrand />
+        <button
+          type="button"
+          onClick={() => router.push("/teacher/login")}
+          aria-label="Teacher entrance"
+          className="bp-glass flex min-h-14 items-center gap-2 rounded-full px-4 text-base font-semibold text-lake-deep sm:px-6"
+        >
+          <Icon name="teacher" className="h-7 w-7" />
+          Teacher
+        </button>
+      </header>
 
+      <div className="bp-entry relative flex flex-1 flex-col items-center justify-center gap-6 text-center">
         {phase === "loading" && (
-          <div className="flex flex-col items-center gap-4 py-16">
-            <span className="bp-float text-6xl" aria-hidden>
-              🌈
-            </span>
-            <p className="text-xl font-extrabold text-slate-700">BrightPath…</p>
-          </div>
+          <p role="status" className="text-2xl font-semibold text-soft">
+            Getting ready…
+          </p>
         )}
 
         {phase === "ready" && session && (
           <>
-            <h1 className="bp-rise text-center text-2xl font-extrabold tracking-tight text-slate-800 sm:text-3xl">
-              Hello! Who is learning today?
+            <h1 className="bp-rise max-w-full break-words text-4xl font-bold tracking-tight sm:text-5xl">
+              Hello, {session.student.displayName}!
             </h1>
-
+            <button
+              type="button"
+              onClick={() => router.push("/home")}
+              aria-hidden
+              tabIndex={-1}
+              className="bp-pop bp-breathe flex h-56 w-56 items-center justify-center rounded-full border-8 border-white bg-sun-wash text-[7.5rem] leading-none sm:h-64 sm:w-64"
+            >
+              <span className="flex h-full w-full items-center justify-center overflow-hidden rounded-full">
+                <AvatarPhoto avatar={session.student.avatar} photoUrl={session.student.photoUrl} />
+              </span>
+            </button>
+            <MorphButton
+              variant="sun"
+              onClick={() => router.push("/home")}
+              ariaLabel={`Log in as ${session.student.displayName}`}
+              className="min-h-20 px-14 text-2xl"
+            >
+              <PlayIcon className="h-8 w-8" /> Start
+            </MorphButton>
             {session.offline && (
-              <p className="bp-banner flex items-center gap-2 rounded-full bg-amber-100 px-5 py-2 text-base font-bold text-amber-800">
-                <span aria-hidden>📴</span>
-                Offline — your saved activities are ready
+              <p className="flex items-center gap-2 rounded-full bg-white px-5 py-2 text-base font-medium">
+                <Icon name="cloudWait" /> No internet. Your activities still work.
               </p>
             )}
-
-            <div className="bp-card bp-rise w-full p-6 sm:p-8">
-              <div className="flex justify-center">
-                <MorphButton
-                  variant="sun"
-                  size="lg"
-                  fullWidth
-                  onClick={() => router.push("/home")}
-                  ariaLabel={`Log in as ${session.student.displayName}`}
-                  className="!min-h-28 !px-6"
-                >
-                  <AvatarPhoto
-                    avatar={session.student.avatar}
-                    photoUrl={session.student.photoUrl}
-                    photoClassName="h-24 w-24 rounded-full object-cover ring-4 ring-white"
-                    emojiClassName="text-5xl sm:text-6xl"
-                  />
-                  <span className="truncate text-3xl font-extrabold text-slate-900">
-                    {session.student.displayName}
-                  </span>
-                  <span className="ml-1 rounded-full bg-white/70 px-3 py-1 text-sm font-extrabold text-slate-700">
-                    Start
-                  </span>
-                </MorphButton>
-              </div>
-              <p className="mt-4 text-center text-base font-semibold text-slate-500">
-                Tap your picture to start learning
-              </p>
-            </div>
-
-            <USMFooter />
           </>
         )}
 
         {phase === "unbound" && (
-          <div className="bp-card bp-rise flex w-full flex-col items-center gap-5 p-8 text-center">
-            <span className="text-6xl" aria-hidden>
-              📱
-            </span>
-            <h1 className="text-2xl font-extrabold text-slate-800">This tablet is new</h1>
-            <p className="max-w-md text-lg font-medium text-slate-600">
-              Ask your teacher to help you set it up for learning.
-            </p>
-            <MorphButton variant="primary" onClick={() => router.push("/bind")}>
-              Set up this device
-            </MorphButton>
-            <USMFooter />
-          </div>
+          <Message
+            icon="tablet"
+            title="Welcome to BrightPath!"
+            text="Ask your teacher to help set up this tablet."
+            action="Set up this tablet"
+            onAction={() => router.push("/bind")}
+          />
         )}
 
         {phase === "offline" && (
-          <div className="bp-card bp-rise flex w-full flex-col items-center gap-5 p-8 text-center">
-            <span className="text-6xl" aria-hidden>
-              📡
-            </span>
-            <h1 className="text-2xl font-extrabold text-slate-800">The school is not answering</h1>
-            <p className="max-w-md text-lg font-medium text-slate-600">
-              Check the internet, then try again.
-            </p>
-            <MorphButton variant="primary" onClick={() => router.refresh()}>
-              Try again
-            </MorphButton>
-            <USMFooter />
-          </div>
+          <Message
+            icon="cloudAlert"
+            title="No internet yet"
+            text="Check the Wi-Fi, then try again."
+            action="Try again"
+            onAction={() => window.location.reload()}
+          />
         )}
       </div>
-
-      {/* Adult gate: small, always the only other entry (PRD F2). */}
-      <button
-        type="button"
-        onClick={() => router.push("/teacher/login")}
-        aria-label="Teacher entrance"
-        className="absolute bottom-5 right-5 z-10 flex min-h-16 min-w-16 flex-col items-center justify-center rounded-full bg-white/80 px-3 text-2xl shadow-md shadow-sky-900/10 backdrop-blur transition hover:bg-white active:scale-95"
-      >
-        <span aria-hidden>👩‍🏫</span>
-        <span className="text-[10px] font-extrabold uppercase tracking-wide text-slate-500">
-          Teacher
-        </span>
-      </button>
     </main>
+  );
+}
+
+function Message({
+  icon,
+  title,
+  text,
+  action,
+  onAction,
+}: {
+  icon: IconName;
+  title: string;
+  text: string;
+  action: string;
+  onAction: () => void;
+}) {
+  return (
+    <section className="bp-rise flex w-full flex-col items-center">
+      <StoryStar className="bp-welcome-art" />
+      <h1 className="bp-welcome-title">{title}</h1>
+      <p className="mt-3 max-w-sm text-lg text-soft sm:max-w-xl sm:text-xl">{text}</p>
+      <MorphButton className="mt-8 sm:min-h-20 sm:px-10 sm:text-2xl" onClick={onAction}>
+        <Icon name={icon} className="h-7 w-7" /> {action}
+        <Icon name="next" className="h-6 w-6" />
+      </MorphButton>
+    </section>
   );
 }

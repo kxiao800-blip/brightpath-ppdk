@@ -35,6 +35,8 @@ export interface PendingResult {
   /** Epoch ms before which this item must not be retried (backoff). */
   nextAttemptAt: number;
   lastError: string | null;
+  /** The server refused this record; it is kept and shown as "Sync Failed". */
+  rejected?: boolean;
 }
 
 export interface CachedActivity {

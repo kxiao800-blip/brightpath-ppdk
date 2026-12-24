@@ -140,7 +140,7 @@ describe("listen-pick play loop (T6.2)", () => {
 
   it("awards stars by independent success across the run", () => {
     const content = toEngineContent(payload());
-    let runner = startEngine(content);
+    const runner = startEngine(content);
     const first = runner.answer({ optionId: correctId(content, 0) });
     const second = first.runner.answer({ optionId: correctId(content, 1) });
     expect(second.finished).toBe(true);

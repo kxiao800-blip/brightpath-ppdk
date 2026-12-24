@@ -5,10 +5,11 @@ import { clearStaffSession } from "@/lib/staff-session";
 import { clearDeviceToken, getOrCreateDeviceToken } from "@/lib/offline/device-token";
 import { clearOfflineData } from "@/lib/offline/cache";
 import { clearStoredSession } from "@/lib/session/student-session";
+import { Icon } from "./icons";
 
 /**
  * "Leave this tablet": a child cannot sign out alone — a teacher must enter
- * their own email and password. On success the device binding is released,
+ * their own email (or staff ID) and password. On success the device binding is released,
  * local caches are wiped and the app returns to the entry screen, where the
  * next child enters the class code again.
  */
@@ -64,81 +65,74 @@ export default function LeaveTablet({ studentName }: { studentName?: string }) {
         type="button"
         onClick={() => setOpen(true)}
         aria-label="Grown-ups: sign out this tablet"
-        className="flex min-h-12 items-center gap-2 rounded-full bg-white/85 px-4 text-sm font-bold text-slate-600 shadow-sm transition hover:bg-white active:scale-95"
+        className="bp-glass flex min-h-14 items-center gap-2 rounded-full px-4 text-base font-medium text-soft"
       >
-        <span aria-hidden>🔒</span>
-        Grown-ups
+        <Icon name="lock" className="h-6 w-6" />
+        <span className="hidden sm:inline">Grown-ups</span>
       </button>
 
       {open && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-sm"
+          className="bp-overlay fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-lake-deep/70 p-4"
           role="dialog"
           aria-modal="true"
           aria-labelledby="leave-title"
         >
-          <div className="bp-card w-full max-w-md p-6">
-            <h2 id="leave-title" className="text-2xl font-extrabold text-slate-800">
-              Grown-ups only
+          <form
+            className="bp-card bp-dialog w-full max-w-md p-7 shadow-none"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void signOut();
+            }}
+          >
+            <h2 id="leave-title" className="text-2xl font-bold">
+              Sign out this tablet
             </h2>
-            <p className="mt-2 text-sm font-semibold text-slate-600">
-              Enter a teacher&apos;s email and password to let another child use
-              this tablet.
+            <p className="mt-2 text-base text-soft">
+              A teacher signs out {studentName ?? "this child"} so another child can use the
+              tablet. Stars already saved are kept. The class code is needed to start again.
             </p>
 
-            <p className="mt-3 rounded-2xl bg-amber-100 px-4 py-3 text-sm font-bold text-amber-800">
-              {studentName ?? "This child"} will need the class code again to
-              start. Stars already saved are kept.
-            </p>
-
-            <label className="mt-4 block">
-              <span className="bp-label">Teacher email</span>
+            <label className="mt-5 block">
+              <span className="bp-label">Email or staff ID</span>
               <input
-                type="email"
                 value={email}
                 onChange={(event) => setEmail(event.target.value)}
                 autoComplete="off"
-                className="bp-input mt-1"
-                placeholder="teacher@school.test"
+                autoCapitalize="none"
+                className="bp-field"
               />
             </label>
-            <label className="mt-3 block">
+            <label className="mt-4 block">
               <span className="bp-label">Password</span>
               <input
                 type="password"
                 value={password}
                 onChange={(event) => setPassword(event.target.value)}
                 autoComplete="off"
-                className="bp-input mt-1"
-                placeholder="Password"
+                className="bp-field"
               />
             </label>
 
             {error && (
-              <p role="alert" className="bp-banner mt-4 rounded-2xl bg-rose-100 px-4 py-3 text-sm font-bold text-rose-700">
+              <p role="alert" className="bp-note bp-note-error mt-4">
                 {error}
               </p>
             )}
 
-            <div className="mt-5 flex flex-col gap-3 sm:flex-row">
-              <button
-                type="button"
-                onClick={close}
-                disabled={busy}
-                className="min-h-14 flex-1 rounded-full bg-slate-200 px-5 text-base font-bold text-slate-700 transition active:scale-95 disabled:opacity-40"
-              >
+            <div className="mt-6 grid grid-cols-2 gap-3">
+              <button type="button" onClick={close} disabled={busy} className="bp-btn min-h-14">
                 Cancel
               </button>
               <button
-                type="button"
-                onClick={signOut}
+                type="submit"
                 disabled={busy || !email.trim() || !password}
-                className="min-h-14 flex-1 rounded-full bg-gradient-to-br from-indigo-600 to-sky-600 px-5 text-base font-extrabold text-white shadow-lg shadow-indigo-900/25 transition active:scale-95 disabled:opacity-40"
+                className="bp-btn bp-btn-primary min-h-14"
               >
                 {busy ? "Signing out…" : "Sign out"}
               </button>
             </div>
-          </div>
+          </form>
         </div>
       )}
     </>

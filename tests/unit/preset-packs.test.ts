@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
-import { CONTENT_PACKS } from "../../prisma/preset-packs";
+import { CONTENT_PACKS } from "../../database/preset-packs";
 
 /**
  * Guards the 2026-10-25 content rewrite requested by the user:

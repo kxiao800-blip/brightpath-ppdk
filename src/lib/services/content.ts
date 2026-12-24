@@ -1,14 +1,16 @@
-import { prisma } from "@/lib/db";
+import { repo, withTransaction } from "@/lib/repositories";
 import { isContentImageUrl } from "@/lib/gallery";
 import type { ServiceResult } from "@/lib/services/binding";
-import type { EngineType } from "@prisma/client";
+import type { EngineType, LearningCategory } from "@/lib/entities";
+import { categoryFor, isLearningCategory } from "@/lib/learning-category";
+import { isColorName } from "@/engines/color-match";
 
 /**
  * Teacher content CRUD (T8.4, PRD F10 P0).
  *
  * Rules encoded here:
- *  - only registered engines can be authored (PAIRING, LISTEN_PICK, COUNTING,
- *    PUZZLE); a puzzle question is one picture with no answer options
+ *  - only registered engines can be authored; a puzzle question is one picture
+ *    with no answer options, a colour question is swatches with no pictures
  *  - pictures come from the preset gallery or our authenticated upload route;
  *    arbitrary external URLs remain forbidden
  *  - editing bumps `revision` and rebuilds the items; existing results keep
@@ -16,8 +18,8 @@ import type { EngineType } from "@prisma/client";
  *  - deleting is a SOFT delete (deletedAt): the activity leaves every child's
  *    queue while assignment/result/best history stays intact
  *
- * The Neon HTTP driver has no interactive transactions: item rebuilds are
- * explicit delete-then-create loops over a small, bounded item list.
+ * Metadata and items change in one transaction, so a child can never load a
+ * half-saved activity.
  */
 
 const MAX_TITLE_LENGTH = 60;
@@ -26,7 +28,13 @@ const MAX_GROUPS = 8;
 const MIN_OPTIONS = 2;
 const MAX_OPTIONS = 4;
 
-const AUTHORABLE_ENGINES: EngineType[] = ["PAIRING", "LISTEN_PICK", "COUNTING", "PUZZLE"];
+const AUTHORABLE_ENGINES: EngineType[] = [
+  "PAIRING",
+  "LISTEN_PICK",
+  "COUNTING",
+  "PUZZLE",
+  "COLOR_MATCH",
+];
 const NUMBER_VALUES = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10"];
 
 export interface ContentOptionInput {
@@ -49,6 +57,8 @@ export interface ContentInput {
   titleEn?: string;
   titleMs?: string | null;
   engineType?: string;
+  /** Learning area; defaults to the usual area of the engine. */
+  category?: string;
   groups?: ContentGroupInput[];
 }
 
@@ -72,6 +82,7 @@ export interface NormalizedContent {
   titleEn: string;
   titleMs: string | null;
   engineType: EngineType;
+  category: LearningCategory;
   groups: NormalizedGroup[];
 }
 
@@ -80,6 +91,7 @@ export interface ActivityEditorData {
   titleEn: string;
   titleMs: string | null;
   engineType: string;
+  category: LearningCategory;
   revision: number;
   source: string;
   deletedAt: string | null;
@@ -104,8 +116,12 @@ export function normalizeContent(
   if (!AUTHORABLE_ENGINES.includes(engineType)) {
     return {
       ok: false,
-      error: "engineType must be PAIRING, LISTEN_PICK, COUNTING or PUZZLE",
+      error: `engineType must be one of ${AUTHORABLE_ENGINES.join(", ")}`,
     };
+  }
+  const category = input.category ?? categoryFor(engineType);
+  if (!isLearningCategory(category)) {
+    return { ok: false, error: "Choose a valid learning area" };
   }
   const isPuzzle = engineType === "PUZZLE";
 
@@ -162,6 +178,8 @@ export function normalizeContent(
 
     if (engineType === "LISTEN_PICK") {
       imageUrl = null; // the prompt is spoken, never shown
+    } else if (engineType === "COLOR_MATCH") {
+      imageUrl = null; // the prompt is a swatch of the correct colour
     } else {
       const candidate = group?.imageUrl ?? null;
       if (!isContentImageUrl(candidate)) {
@@ -204,6 +222,38 @@ export function normalizeContent(
           correct: raw?.correct === true,
         });
       }
+    } else if (engineType === "COLOR_MATCH") {
+      const seen = new Set<string>();
+      for (const raw of rawOptions) {
+        const value = text(raw?.value).toLowerCase();
+        if (!isColorName(value)) {
+          return { ok: false, error: `${label}: every answer needs a colour` };
+        }
+        if (seen.has(value)) {
+          return { ok: false, error: `${label}: answers must be different colours` };
+        }
+        seen.add(value);
+        options.push({
+          textEn: value,
+          textMs: optionalText(raw?.textMs, MAX_PROMPT_LENGTH) ?? null,
+          imageUrl: null,
+          value,
+          correct: raw?.correct === true,
+        });
+      }
+    } else if (engineType === "PAIRING" && rawOptions.every((option) => !option?.imageUrl)) {
+      const labels = new Set<string>();
+      for (const raw of rawOptions) {
+        const word = text(raw?.textEn);
+        if (!word || word.length > 60 || labels.has(word)) {
+          return { ok: false, error: `${label}: enter different words (1-60 characters)` };
+        }
+        labels.add(word);
+        options.push({
+          textEn: word, textMs: optionalText(raw?.textMs, MAX_PROMPT_LENGTH) ?? null,
+          value: null, imageUrl: null, correct: raw.correct === true,
+        });
+      }
     } else {
       for (const raw of rawOptions) {
         if (!isContentImageUrl(raw?.imageUrl ?? null)) {
@@ -225,7 +275,7 @@ export function normalizeContent(
 
   return {
     ok: true,
-    data: { titleEn, titleMs: titleMs ?? null, engineType, groups: normalized },
+    data: { titleEn, titleMs: titleMs ?? null, engineType, category, groups: normalized },
   };
 }
 
@@ -273,15 +323,9 @@ function toItemRows(content: NormalizedContent) {
 }
 
 async function replaceItems(activityId: string, content: NormalizedContent): Promise<void> {
-  const existing = await prisma.activityItem.findMany({
-    where: { activityId },
-    select: { id: true },
-  });
-  for (const item of existing) {
-    await prisma.activityItem.delete({ where: { id: item.id } });
-  }
+  await repo.activityItem.deleteMany({ where: { activityId } });
   for (const row of toItemRows(content)) {
-    await prisma.activityItem.create({ data: { activityId, ...row } });
+    await repo.activityItem.create({ data: { activityId, ...row } });
   }
 }
 
@@ -293,17 +337,21 @@ export async function createActivity(
     return { ok: false, status: 400, error: normalized.error };
   }
 
-  const activity = await prisma.activity.create({
-    data: {
-      titleEn: normalized.data.titleEn,
-      titleMs: normalized.data.titleMs,
-      engineType: normalized.data.engineType,
-      source: "TEACHER_CREATED",
-      revision: 1,
-    },
-    select: { id: true },
+  const activity = await withTransaction(async () => {
+    const created = await repo.learningActivity.create({
+      data: {
+        titleEn: normalized.data.titleEn,
+        titleMs: normalized.data.titleMs,
+        engineType: normalized.data.engineType,
+        category: normalized.data.category,
+        source: "TEACHER_CREATED",
+        revision: 1,
+      },
+      select: { id: true },
+    });
+    await replaceItems(created.id, normalized.data);
+    return created;
   });
-  await replaceItems(activity.id, normalized.data);
 
   return {
     ok: true,
@@ -324,7 +372,7 @@ export async function updateActivity(
     return { ok: false, status: 400, error: "activityId is required" };
   }
 
-  const existing = await prisma.activity.findFirst({
+  const existing = await repo.learningActivity.findFirst({
     where: { id, deletedAt: null },
     select: { id: true, revision: true },
   });
@@ -338,16 +386,19 @@ export async function updateActivity(
   }
 
   const revision = existing.revision + 1; // baseline fix #2: every edit bumps it
-  await prisma.activity.update({
-    where: { id: existing.id },
-    data: {
-      titleEn: normalized.data.titleEn,
-      titleMs: normalized.data.titleMs,
-      engineType: normalized.data.engineType,
-      revision,
-    },
+  await withTransaction(async () => {
+    await repo.learningActivity.update({
+      where: { id: existing.id },
+      data: {
+        titleEn: normalized.data.titleEn,
+        titleMs: normalized.data.titleMs,
+        engineType: normalized.data.engineType,
+        category: normalized.data.category,
+        revision,
+      },
+    });
+    await replaceItems(existing.id, normalized.data);
   });
-  await replaceItems(existing.id, normalized.data);
 
   return {
     ok: true,
@@ -368,7 +419,7 @@ export async function deleteActivity(
     return { ok: false, status: 400, error: "activityId is required" };
   }
 
-  const existing = await prisma.activity.findFirst({
+  const existing = await repo.learningActivity.findFirst({
     where: { id, deletedAt: null },
     select: { id: true },
   });
@@ -377,7 +428,7 @@ export async function deleteActivity(
   }
 
   const deletedAt = new Date();
-  await prisma.activity.update({ where: { id: existing.id }, data: { deletedAt } });
+  await repo.learningActivity.update({ where: { id: existing.id }, data: { deletedAt } });
   return { ok: true, data: { id: existing.id, deletedAt: deletedAt.toISOString() } };
 }
 
@@ -390,13 +441,14 @@ export async function getActivityForEdit(
     return { ok: false, status: 400, error: "activityId is required" };
   }
 
-  const activity = await prisma.activity.findFirst({
+  const activity = await repo.learningActivity.findFirst({
     where: { id, deletedAt: null },
     select: {
       id: true,
       titleEn: true,
       titleMs: true,
       engineType: true,
+      category: true,
       revision: true,
       source: true,
       deletedAt: true,
@@ -444,6 +496,7 @@ export async function getActivityForEdit(
       titleEn: activity.titleEn,
       titleMs: activity.titleMs,
       engineType: activity.engineType,
+      category: activity.category,
       revision: activity.revision,
       source: activity.source,
       deletedAt: activity.deletedAt?.toISOString() ?? null,

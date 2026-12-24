@@ -34,7 +34,7 @@ describe("PWA manifest (T7.1)", () => {
     expect(manifest.start_url).toBe("/");
     expect(manifest.scope).toBe("/");
     expect(manifest.display).toBe("standalone");
-    expect(manifest.theme_color).toBe("#2563eb");
+    expect(manifest.theme_color).toBe("#0f6b80");
   });
 
   it("ships 192/512 and maskable PNG icons", () => {

@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import "../helpers/load-env";
-import { prisma } from "@/lib/db";
+import { closeDatabase, repo } from "@/lib/repositories";
 import { signStudentSession } from "@/lib/jwt";
 import { loginStaff } from "@/lib/services/auth";
 import { sha256Hex } from "@/lib/api-helpers";
@@ -28,7 +28,7 @@ function request(token: string | null): Request {
 }
 
 beforeAll(async () => {
-  const activities = await prisma.activity.findMany({
+  const activities = await repo.learningActivity.findMany({
     where: { engineType: "PAIRING", deletedAt: null },
     orderBy: { createdAt: "asc" },
     take: 2,
@@ -37,7 +37,7 @@ beforeAll(async () => {
     throw new Error("Seed data missing: run npm run db:seed first");
   }
 
-  const klass = await prisma.class.create({
+  const klass = await repo.learningClass.create({
     data: {
       name: "Progress Route Test Class",
       classCode: `PRG${Date.now().toString(36).slice(-3).toUpperCase()}`,
@@ -45,12 +45,12 @@ beforeAll(async () => {
   });
   classId = klass.id;
 
-  const student = await prisma.student.create({
+  const student = await repo.student.create({
     data: { displayName: "Progress Route Test", avatar: "fox", classId },
   });
   studentId = student.id;
 
-  const binding = await prisma.deviceBinding.create({
+  const binding = await repo.deviceBinding.create({
     data: { studentId, tokenHash: sha256Hex(`test-device-progress-${studentId}`) },
   });
   bindingId = binding.id;
@@ -58,7 +58,7 @@ beforeAll(async () => {
   const created = [];
   for (const activity of activities) {
     created.push(
-      await prisma.assignment.create({
+      await repo.assignment.create({
         data: { activityId: activity.id, studentId, difficulty: "NORMAL" },
       }),
     );
@@ -69,15 +69,15 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  if (studentId) await prisma.assignmentBest.deleteMany({ where: { studentId } });
-  if (studentId) await prisma.activityResult.deleteMany({ where: { studentId } });
+  if (studentId) await repo.studentReward.deleteMany({ where: { studentId } });
+  if (studentId) await repo.activityAttempt.deleteMany({ where: { studentId } });
   if (assignmentIds.length > 0) {
-    await prisma.assignment.deleteMany({ where: { id: { in: assignmentIds } } });
+    await repo.assignment.deleteMany({ where: { id: { in: assignmentIds } } });
   }
-  if (bindingId) await prisma.deviceBinding.deleteMany({ where: { id: bindingId } });
-  if (studentId) await prisma.student.deleteMany({ where: { id: studentId } });
-  if (classId) await prisma.class.deleteMany({ where: { id: classId } });
-  await prisma.$disconnect();
+  if (bindingId) await repo.deviceBinding.deleteMany({ where: { id: bindingId } });
+  if (studentId) await repo.student.deleteMany({ where: { id: studentId } });
+  if (classId) await repo.learningClass.deleteMany({ where: { id: classId } });
+  await closeDatabase();
 });
 
 describe("GET /api/student/progress", () => {
@@ -113,7 +113,7 @@ describe("GET /api/student/progress", () => {
 
   it("sums per-assignment bests and exposes no score percentages", async () => {
     const completedAt = new Date();
-    await prisma.assignmentBest.create({
+    await repo.studentReward.create({
       data: {
         assignmentId: assignmentIds[0],
         studentId,
@@ -122,7 +122,7 @@ describe("GET /api/student/progress", () => {
         resultId: crypto.randomUUID(),
       },
     });
-    await prisma.assignmentBest.create({
+    await repo.studentReward.create({
       data: {
         assignmentId: assignmentIds[1],
         studentId,

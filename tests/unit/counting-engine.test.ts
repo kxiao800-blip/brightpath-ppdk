@@ -27,7 +27,7 @@ function prompt(id: string, groupId: string, order: number, count: number): RawA
     order,
     promptEn: "How many apples?",
     promptMs: "Berapa banyak epal?",
-    imageUrl: "/gallery/apple.svg",
+    imageUrl: "/gallery/apple.jpg",
     audioUrl: null,
     answerValue: String(count),
     isCorrect: false,
@@ -100,7 +100,7 @@ describe("counting view (T6.3)", () => {
 
     expect(view.promptMode).toBe("count");
     expect(view.promptCount).toBe(3);
-    expect(view.promptImageUrl).toBe("/gallery/apple.svg");
+    expect(view.promptImageUrl).toBe("/gallery/apple.jpg");
     expect([...view.options.map((option) => option.label ?? "")].sort()).toEqual([
       "2",
       "3",
@@ -118,7 +118,7 @@ describe("counting view (T6.3)", () => {
 
   it("advances only on the right number and scores the run", () => {
     const content = toEngineContent(payload());
-    let runner = startEngine(content);
+    const runner = startEngine(content);
 
     const wrong = content.questions[0].options.find((item) => !item.isCorrect)!;
     const missed = runner.answer({ optionId: wrong.id });

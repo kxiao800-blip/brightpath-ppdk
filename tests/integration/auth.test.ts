@@ -44,7 +44,7 @@ describe("staff login", () => {
 
   it("rejects a wrong password with 401", async () => {
     const result = await loginStaff(TEACHER.email, "WrongPass1!");
-    expect(result).toEqual({ ok: false, status: 401, error: "Invalid email or password" });
+    expect(result).toEqual({ ok: false, status: 401, error: "Invalid sign-in details" });
   });
 
   it("rejects an unknown email with 401", async () => {

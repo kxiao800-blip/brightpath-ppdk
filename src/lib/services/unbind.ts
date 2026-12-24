@@ -1,5 +1,5 @@
 import bcrypt from "bcryptjs";
-import { prisma } from "@/lib/db";
+import { repo } from "@/lib/repositories";
 import type { ServiceResult } from "@/lib/services/binding";
 import {
   canAccessStudent,
@@ -59,7 +59,7 @@ export async function unbindStudentDevice(
     return { ok: false, status: 400, error: "mode must be SAFE or FORCE" };
   }
 
-  const student = await prisma.student.findUnique({
+  const student = await repo.student.findUnique({
     where: { id: studentId },
     select: { id: true },
   });
@@ -67,7 +67,7 @@ export async function unbindStudentDevice(
     return { ok: false, status: 404, error: "Student not found" };
   }
 
-  const binding = await prisma.deviceBinding.findFirst({
+  const binding = await repo.deviceBinding.findFirst({
     where: { studentId, status: "ACTIVE" },
     select: { id: true },
   });
@@ -86,7 +86,7 @@ export async function unbindStudentDevice(
         error: "Confirm that this cannot be undone",
       };
     }
-    const staff = await prisma.user.findUnique({
+    const staff = await repo.user.findUnique({
       where: { id: actor.userId },
       select: { passwordHash: true },
     });
@@ -105,7 +105,7 @@ export async function unbindStudentDevice(
   }
 
   const unboundAt = new Date();
-  await prisma.deviceBinding.update({
+  await repo.deviceBinding.update({
     where: { id: binding.id },
     data: { status: "UNBOUND", unboundAt },
   });

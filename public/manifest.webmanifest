@@ -10,8 +10,8 @@
   "orientation": "landscape",
   "lang": "en",
   "categories": ["education", "kids"],
-  "background_color": "#f8fafc",
-  "theme_color": "#2563eb",
+  "background_color": "#edf5f5",
+  "theme_color": "#0f6b80",
   "icons": [
     {
       "src": "/icons/icon-192.png",

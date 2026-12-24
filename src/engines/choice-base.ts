@@ -10,6 +10,7 @@ import type {
   EngineQuestion,
   EngineResult,
   EngineSession,
+  EngineSwatch,
   EngineView,
 } from "./types";
 
@@ -31,12 +32,13 @@ import type {
  */
 
 export interface ChoicePrompt {
-  mode: "image" | "listen" | "count";
+  mode: "image" | "listen" | "count" | "swatch";
   imageUrl: string | null;
   audioUrl: string | null;
   textEn: string | null;
   textMs: string | null;
   count: number | null;
+  swatch?: EngineSwatch | null;
 }
 
 export interface ChoiceEngineSpec {
@@ -46,7 +48,7 @@ export interface ChoiceEngineSpec {
   readonly label: string;
   prompt(question: EngineQuestion): ChoicePrompt;
   /** Optional label overrides (e.g. number words for counting). */
-  option?(option: EngineContentItem): Pick<EngineOptionView, "label" | "ariaLabel">;
+  option?(option: EngineContentItem): Pick<EngineOptionView, "label" | "ariaLabel" | "swatch">;
   columns?(question: EngineQuestion): 2 | 3;
 }
 
@@ -101,10 +103,10 @@ export function createChoiceEngine(spec: ChoiceEngineSpec): EngineDefinition {
       const state = session as ChoiceState;
       const total = state.content.questions.length;
       const question = currentQuestion(state);
-      const prompt = question
+      const prompt: ChoicePrompt = question
         ? spec.prompt(question)
         : {
-            mode: "image" as const,
+            mode: "image",
             imageUrl: null,
             audioUrl: null,
             textEn: null,
@@ -126,6 +128,7 @@ export function createChoiceEngine(spec: ChoiceEngineSpec): EngineDefinition {
         promptEn: prompt.textEn,
         promptMs: prompt.textMs,
         promptCount: prompt.count,
+        promptSwatch: prompt.swatch ?? null,
         progress: {
           index: total === 0 ? 0 : Math.min(state.index + 1, total),
           total,

@@ -21,22 +21,76 @@ export interface QueueResultInput {
 
 const BASE_BACKOFF_MS = 30_000;
 const MAX_BACKOFF_MS = 15 * 60_000;
+/** A refused record is offered again once a day, or when an adult asks. */
+const REJECTED_RETRY_MS = 24 * 60 * 60_000;
 
-export async function queueResult(input: QueueResultInput): Promise<void> {
+/** The three states promised to staff and children for every finished run. */
+export type SyncState = "Synced" | "Pending Sync" | "Sync Failed";
+
+export interface SyncCounts {
+  pending: number;
+  failed: number;
+}
+
+/** Stores a run; false means this browser cannot store it. */
+export async function queueResult(input: QueueResultInput): Promise<boolean> {
+  const db = getOfflineDb();
+  if (!db) return false;
+
+  await db.transaction("rw", db.pendingResults, async () => {
+    const existing = await db.pendingResults.get(input.id);
+    if (existing) return; // same completion retried: keep original attempt data
+
+    await db.pendingResults.put({
+      ...input,
+      createdAt: Date.now(),
+      attempts: 0,
+      lastAttemptAt: null,
+      nextAttemptAt: 0,
+      lastError: null,
+    });
+  });
+  return true;
+}
+
+/**
+ * Keeps a record the server refused, so nothing a child did is thrown away.
+ * It no longer counts as waiting and does not hold up the other records.
+ */
+export async function markRejected(id: string, error: string): Promise<void> {
   const db = getOfflineDb();
   if (!db) return;
+  const now = Date.now();
+  await db.pendingResults
+    .where("id")
+    .equals(id)
+    .modify((entry) => {
+      entry.attempts += 1;
+      entry.lastAttemptAt = now;
+      entry.nextAttemptAt = now + REJECTED_RETRY_MS;
+      entry.lastError = error.slice(0, 300);
+      entry.rejected = true;
+    });
+}
 
-  const existing = await db.pendingResults.get(input.id);
-  if (existing) return; // same completion retried: keep original attempt data
+/** Makes every stored record ready for an immediate retry. */
+export async function retryAllNow(): Promise<void> {
+  const db = getOfflineDb();
+  if (!db) return;
+  await db.pendingResults.toCollection().modify({ nextAttemptAt: 0 });
+}
 
-  await db.pendingResults.put({
-    ...input,
-    createdAt: Date.now(),
-    attempts: 0,
-    lastAttemptAt: null,
-    nextAttemptAt: 0,
-    lastError: null,
-  });
+export async function syncCounts(): Promise<SyncCounts> {
+  const rows = await listPendingResults();
+  const failed = rows.filter((row) => row.rejected).length;
+  return { pending: rows.length - failed, failed };
+}
+
+/** State of one finished run: a record leaves the store only once uploaded. */
+export async function syncStateOf(id: string): Promise<SyncState> {
+  const row = await getOfflineDb()?.pendingResults.get(id);
+  if (!row) return "Synced";
+  return row.rejected ? "Sync Failed" : "Pending Sync";
 }
 
 export async function listPendingResults(): Promise<PendingResult[]> {
@@ -61,25 +115,16 @@ export async function deletePendingResult(id: string): Promise<void> {
 export async function markPendingFailure(id: string, error: string): Promise<void> {
   const db = getOfflineDb();
   if (!db) return;
-  const entry = await db.pendingResults.get(id);
-  if (!entry) return;
-
-  const attempts = entry.attempts + 1;
-  const delay = Math.min(BASE_BACKOFF_MS * 2 ** (attempts - 1), MAX_BACKOFF_MS);
-  await db.pendingResults.put({
-    ...entry,
-    attempts,
-    lastAttemptAt: Date.now(),
-    nextAttemptAt: Date.now() + delay,
-    lastError: error.slice(0, 300),
+  const now = Date.now();
+  await db.pendingResults.where("id").equals(id).modify((entry) => {
+    entry.attempts += 1;
+    const delay = Math.min(BASE_BACKOFF_MS * 2 ** (entry.attempts - 1), MAX_BACKOFF_MS);
+    entry.lastAttemptAt = now;
+    entry.nextAttemptAt = now + delay;
+    entry.lastError = error.slice(0, 300);
   });
 }
 
-export async function clearPendingResults(): Promise<void> {
-  const db = getOfflineDb();
-  if (!db) return;
-  await db.pendingResults.clear();
-}
 
 /**
  * Local best stars per assignment (offline mirror of AssignmentBest).
@@ -88,9 +133,11 @@ export async function clearPendingResults(): Promise<void> {
 export async function raiseLocalBest(assignmentId: string, stars: number): Promise<void> {
   const db = getOfflineDb();
   if (!db) return;
-  const existing = await db.localBests.get(assignmentId);
-  if (existing && existing.bestStars >= stars) return;
-  await db.localBests.put({ assignmentId, bestStars: stars, updatedAt: Date.now() });
+  await db.transaction("rw", db.localBests, async () => {
+    const existing = await db.localBests.get(assignmentId);
+    if (existing && existing.bestStars >= stars) return;
+    await db.localBests.put({ assignmentId, bestStars: stars, updatedAt: Date.now() });
+  });
 }
 
 export async function getLocalBests(): Promise<Record<string, number>> {

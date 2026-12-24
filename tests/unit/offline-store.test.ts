@@ -1,5 +1,5 @@
 import "fake-indexeddb/auto";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { StudentActivityContent, StudentActivitySummary } from "@/engines/content";
 import {
   cacheActivities,
@@ -15,6 +15,7 @@ import {
   mergeOfflineProgress,
   type StudentProgressView,
 } from "@/lib/offline/cache";
+import { prefetchActivitiesForOffline } from "@/lib/offline/sync";
 import { closeOfflineDb } from "@/lib/offline/db";
 import {
   getLocalBests,
@@ -66,7 +67,7 @@ function sampleContent(revision: number): StudentActivityContent {
         order: 0,
         promptEn: "Cat",
         promptMs: null,
-        imageUrl: "/gallery/cat.svg",
+        imageUrl: "/gallery/cat.jpg",
         audioUrl: null,
         answerValue: null,
         isCorrect: false,
@@ -78,7 +79,7 @@ function sampleContent(revision: number): StudentActivityContent {
         order: 1,
         promptEn: null,
         promptMs: null,
-        imageUrl: "/gallery/cat.svg",
+        imageUrl: "/gallery/cat.jpg",
         audioUrl: null,
         answerValue: "cat",
         isCorrect: true,
@@ -90,7 +91,7 @@ function sampleContent(revision: number): StudentActivityContent {
         order: 2,
         promptEn: null,
         promptMs: null,
-        imageUrl: "/gallery/dog.svg",
+        imageUrl: "/gallery/dog.jpg",
         audioUrl: null,
         answerValue: "dog",
         isCorrect: false,
@@ -108,7 +109,7 @@ function sampleSummary(): StudentActivitySummary {
     engineType: "PAIRING",
     revision: 2,
     difficulty: "NORMAL",
-    coverImageUrl: "/gallery/cat.svg",
+    coverImageUrl: "/gallery/cat.jpg",
     bestStars: 1,
   };
 }
@@ -124,7 +125,7 @@ function sampleProgress(): StudentProgressView {
         activityId: "activity-1",
         titleEn: "Animals",
         titleMs: null,
-        coverImageUrl: "/gallery/cat.svg",
+        coverImageUrl: "/gallery/cat.jpg",
         bestStars: 1,
         completed: true,
       },
@@ -161,6 +162,13 @@ describe("pending result queue (T7.2)", () => {
     const rows = await listPendingResults();
     expect(rows).toHaveLength(1);
     expect(rows[0].correctCount).toBe(3);
+  });
+
+  it("preserves the highest local reward and first completion across concurrent writes", async () => {
+    await Promise.all([raiseLocalBest("assignment-1", 3), raiseLocalBest("assignment-1", 1)]);
+    expect(await getLocalBests()).toEqual({ "assignment-1": 3 });
+    await Promise.all([queueResult(queued()), queueResult(queued({ correctCount: 1 }))]);
+    expect(await listPendingResults()).toMatchObject([{ correctCount: 3 }]);
   });
 
   it("backs off on transient failure without losing the run", async () => {
@@ -223,8 +231,8 @@ describe("course and snapshot cache (T7.5)", () => {
 
   it("collects unique course picture URLs for the service worker", () => {
     expect(contentAssetUrls(sampleContent(1)).sort()).toEqual([
-      "/gallery/cat.svg",
-      "/gallery/dog.svg",
+      "/gallery/cat.jpg",
+      "/gallery/dog.jpg",
     ]);
   });
 });
@@ -251,5 +259,33 @@ describe("offline star total (T5.3)", () => {
       "totalActivities",
       "items",
     ]);
+  });
+});
+
+describe("offline course updates", () => {
+  it("reuses a course until its revision or assigned difficulty changes", async () => {
+    const summary = sampleSummary();
+    const fetchMock = vi.fn().mockImplementation(async () =>
+      Response.json({ ...sampleContent(summary.revision), difficulty: summary.difficulty }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+      await prefetchActivitiesForOffline([summary], "token");
+      await prefetchActivitiesForOffline([{ ...summary, bestStars: 3 }], "token");
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      expect((await getCachedActivities())[0].bestStars).toBe(3);
+
+      summary.revision++;
+      await prefetchActivitiesForOffline([summary], "token");
+      summary.difficulty = "EASY";
+      await prefetchActivitiesForOffline([summary], "token");
+      expect(fetchMock).toHaveBeenCalledTimes(3);
+      expect(await getCachedActivityContent(summary.assignmentId)).toMatchObject({
+        revision: 3,
+        difficulty: "EASY",
+      });
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

@@ -1,5 +1,6 @@
 "use client";
 
+import type { StudentReport } from "@/lib/services/reports";
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
@@ -8,7 +9,10 @@ import {
   getStaffSession,
   type StaffSession,
 } from "@/lib/staff-session";
-import { avatarEmoji } from "@/lib/avatar";
+import AvatarPhoto from "@/app/components/avatar-photo";
+import { Icon, StarRow } from "@/app/components/icons";
+import { ENGINE_LABELS } from "@/lib/engine-labels";
+import StaffLoading from "@/app/components/staff-loading";
 
 /**
  * Student detail (T8.2 + T8.5 + T8.3, PRD F8/F9):
@@ -18,67 +22,12 @@ import { avatarEmoji } from "@/lib/avatar";
  *  - both unbind modes: guided (sync first) and forced (password + warning)
  */
 
-interface StudentReportActivity {
-  assignmentId: string;
-  activityId: string;
-  titleEn: string;
-  titleMs: string | null;
-  engineType: string;
-  difficulty: string;
-  currentRevision: number;
-  activityDeleted: boolean;
-  bestStars: number;
-  completed: boolean;
-  attempts: number;
-  lastCompletedAt: string | null;
-}
-
-interface HistoryEntry {
-  resultId: string;
-  assignmentId: string;
-  activityTitle: string;
-  activityRevision: number;
-  stars: number;
-  correctCount: number;
-  totalItems: number;
-  durationMs: number;
-  completedAt: string;
-  syncedFrom: "ONLINE" | "OFFLINE_SYNC";
-}
-
-interface StudentReport {
-  student: {
-    id: string;
-    displayName: string;
-    avatar: string;
-    photoUrl: string | null;
-    className: string;
-    classId: string;
-    bound: boolean;
-  };
-  totals: {
-    assignedCount: number;
-    completedCount: number;
-    progressPercent: number;
-    totalStars: number;
-    lastActiveAt: string | null;
-    daysInactive: number | null;
-    level: "green" | "yellow" | "red" | "none";
-  };
-  activities: StudentReportActivity[];
-  history: HistoryEntry[];
-}
-
 const LEVEL_STYLES: Record<StudentReport["totals"]["level"], { dot: string; label: string }> = {
-  red: { dot: "bg-rose-500", label: "Needs attention" },
-  yellow: { dot: "bg-amber-400", label: "Getting there" },
-  green: { dot: "bg-emerald-500", label: "On track" },
-  none: { dot: "bg-slate-300", label: "Nothing assigned" },
+  red: { dot: "bg-clay", label: "Needs attention" },
+  yellow: { dot: "bg-sun", label: "Getting there" },
+  green: { dot: "bg-leaf", label: "On track" },
+  none: { dot: "bg-[#9db3b9]", label: "Nothing assigned" },
 };
-
-function starsText(stars: number): string {
-  return "★".repeat(stars) + "☆".repeat(Math.max(0, 3 - stars));
-}
 
 function formatDate(iso: string | null): string {
   if (!iso) return "—";
@@ -170,7 +119,7 @@ export default function TeacherStudentDetailPage() {
         return;
       }
       setNotice(
-        "Tablet unbound. Learning history and stars are still here — the student can bind a new tablet from the class code.",
+        "Tablet unbound. Learning history and stars are still here, and the child can bind a new tablet from the class code.",
       );
       setUnbindMode(null);
       setPassword("");
@@ -184,20 +133,16 @@ export default function TeacherStudentDetailPage() {
   }
 
   if (!staff) {
-    return (
-      <section className="mx-auto max-w-2xl rounded-3xl bg-white p-8 text-center shadow">
-        <p className="text-lg font-semibold text-slate-700">Loading…</p>
-      </section>
-    );
+    return <StaffLoading />;
   }
 
   if (error && !report) {
     return (
-      <section className="mx-auto flex max-w-2xl flex-col items-center gap-4 rounded-3xl bg-white p-8 text-center shadow">
-        <p role="alert" className="text-lg font-semibold text-rose-700">
+      <section className="bp-panel flex flex-col items-center gap-4 p-10 text-center">
+        <p role="alert" className="text-lg font-semibold text-clay">
           {error}
         </p>
-        <Link href="/teacher/reports" className="font-bold text-sky-700 hover:underline">
+        <Link href="/teacher/reports" className="font-bold text-lake hover:underline">
           Back to reports
         </Link>
       </section>
@@ -205,42 +150,33 @@ export default function TeacherStudentDetailPage() {
   }
 
   if (!report) {
-    return (
-      <section className="mx-auto max-w-2xl rounded-3xl bg-white p-8 text-center shadow">
-        <p className="text-lg font-semibold text-slate-700">Loading report…</p>
-      </section>
-    );
+    return <StaffLoading />;
   }
 
   const level = LEVEL_STYLES[report.totals.level];
 
   return (
-    <section className="mx-auto flex max-w-4xl flex-col gap-6">
+    <section className="flex flex-col gap-6">
       <Link
         href="/teacher/reports"
-        className="text-sm font-semibold text-sky-700 hover:underline"
+        className="bp-btn bp-btn-quiet self-start"
       >
-        ← Class report
+        <Icon name="back" className="h-5 w-5" /> Class report
       </Link>
 
-      <div className="flex flex-wrap items-center gap-4 rounded-3xl bg-white p-6 shadow">
-        <span className="flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-[1.5rem] bg-amber-50 text-5xl ring-4 ring-amber-200">
-          {report.student.photoUrl ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={report.student.photoUrl} alt="" className="h-full w-full object-cover" />
-          ) : (
-            <span aria-hidden>{avatarEmoji(report.student.avatar)}</span>
-          )}
+      <div className="flex flex-wrap items-center gap-4 bp-panel p-6">
+        <span className="flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-[1.5rem] bg-sun-wash text-5xl">
+          <AvatarPhoto avatar={report.student.avatar} photoUrl={report.student.photoUrl} />
         </span>
         <div className="min-w-0 flex-1">
-          <h1 className="flex flex-wrap items-center gap-2 text-2xl font-bold text-slate-800">
+          <h1 className="flex flex-wrap items-center gap-2 text-3xl font-bold">
             {report.student.displayName}
             <span className={`h-3 w-3 rounded-full ${level.dot}`} />
-            <span className="text-xs font-semibold text-slate-500">{level.label}</span>
+            <span className="text-sm font-semibold text-soft">{level.label}</span>
           </h1>
-          <p className="text-sm text-slate-600">
-            {report.student.className} ·{" "}
-            {report.student.bound ? "Tablet bound" : "No tablet bound"} · Active{" "}
+          <p className="mt-1 text-soft">
+            {report.student.className},{" "}
+            {report.student.bound ? "has a tablet" : "no tablet"}, active{" "}
             {report.totals.daysInactive === null
               ? "never"
               : report.totals.daysInactive === 0
@@ -248,44 +184,44 @@ export default function TeacherStudentDetailPage() {
                 : `${report.totals.daysInactive} day${report.totals.daysInactive === 1 ? "" : "s"} ago`}
           </p>
         </div>
-        <div className="flex gap-6 text-center">
+        <div className="grid w-full grid-cols-3 gap-2 text-center sm:w-auto sm:gap-6">
           <div>
-            <p className="text-2xl font-bold text-slate-800">{report.totals.totalStars}</p>
-            <p className="text-xs text-slate-500">stars</p>
+            <p className="text-3xl font-bold">{report.totals.totalStars}</p>
+            <p className="text-sm text-soft">stars</p>
           </div>
           <div>
-            <p className="text-2xl font-bold text-slate-800">
+            <p className="text-3xl font-bold">
               {report.totals.completedCount}/{report.totals.assignedCount}
             </p>
-            <p className="text-xs text-slate-500">activities done</p>
+            <p className="text-sm text-soft">activities done</p>
           </div>
           <div>
-            <p className="text-2xl font-bold text-slate-800">{report.totals.progressPercent}%</p>
-            <p className="text-xs text-slate-500">completion</p>
+            <p className="text-3xl font-bold">{report.totals.progressPercent}%</p>
+            <p className="text-sm text-soft">completion</p>
           </div>
         </div>
       </div>
 
       {error && (
-        <p role="alert" className="rounded-xl bg-rose-100 px-4 py-3 text-rose-700">
+        <p role="alert" className="bp-note bp-note-error">
           {error}
         </p>
       )}
       {notice && (
-        <p role="status" className="rounded-xl bg-emerald-100 px-4 py-3 text-emerald-800">
+        <p role="status" className="bp-note bp-note-ok">
           {notice}
         </p>
       )}
 
-      <div className="rounded-3xl bg-white p-6 shadow">
-        <h2 className="mb-3 text-lg font-bold text-slate-700">Activities</h2>
+      <div className="bp-panel p-6">
+        <h2 className="mb-3 text-xl font-semibold">Activities</h2>
         {report.activities.length === 0 ? (
-          <p className="text-slate-600">Nothing assigned yet.</p>
+          <p className="text-soft">Nothing assigned yet.</p>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full min-w-[36rem] text-left text-sm">
               <thead>
-                <tr className="border-b border-slate-200 text-xs uppercase tracking-wide text-slate-500">
+                <tr className="border-b border-line text-sm text-soft">
                   <th className="py-2 pr-3">Activity</th>
                   <th className="py-2 pr-3">Best</th>
                   <th className="py-2 pr-3">Tries</th>
@@ -295,29 +231,29 @@ export default function TeacherStudentDetailPage() {
               </thead>
               <tbody>
                 {report.activities.map((activity) => (
-                  <tr key={activity.assignmentId} className="border-b border-slate-100">
+                  <tr key={activity.assignmentId} className="border-b border-line">
                     <td className="py-3 pr-3">
-                      <span className="font-semibold text-slate-800">
+                      <span className="font-semibold text-ink">
                         {activity.titleEn}
                       </span>
                       {activity.activityDeleted && (
-                        <span className="ml-2 rounded-full bg-slate-200 px-2 py-0.5 text-xs font-bold text-slate-600">
+                        <span className="ml-2 rounded-full bg-line px-2 py-0.5 text-sm font-bold text-soft">
                           Deleted
                         </span>
                       )}
-                      <span className="block text-xs text-slate-500">
-                        {activity.engineType.replace("_", " ").toLowerCase()} ·{" "}
+                      <span className="block text-sm text-soft">
+                        {ENGINE_LABELS[activity.engineType] ?? activity.engineType},{" "}
                         {activity.difficulty.toLowerCase()}
                       </span>
                     </td>
-                    <td className="py-3 pr-3 whitespace-nowrap text-amber-500">
-                      {starsText(activity.bestStars)}
+                    <td className="py-3 pr-3 whitespace-nowrap text-sun-deep">
+                      <StarRow count={activity.bestStars} className="h-5 w-5" />
                     </td>
-                    <td className="py-3 pr-3 text-slate-600">{activity.attempts}</td>
-                    <td className="py-3 pr-3 text-slate-600">
+                    <td className="py-3 pr-3 text-soft">{activity.attempts}</td>
+                    <td className="py-3 pr-3 text-soft">
                       {formatDate(activity.lastCompletedAt)}
                     </td>
-                    <td className="py-3 text-slate-600">v{activity.currentRevision}</td>
+                    <td className="py-3 text-soft">v{activity.currentRevision}</td>
                   </tr>
                 ))}
               </tbody>
@@ -326,21 +262,21 @@ export default function TeacherStudentDetailPage() {
         )}
       </div>
 
-      <div className="rounded-3xl bg-white p-6 shadow">
-        <h2 className="mb-3 text-lg font-bold text-slate-700">
-          History (newest first)
+      <div className="bp-panel p-6">
+        <h2 className="mb-3 text-xl font-semibold">
+          Practice history
         </h2>
-        <p className="mb-3 text-xs text-slate-500">
+        <p className="mb-3 text-sm text-soft">
           Each row keeps the content version the child answered at. Editing or
           deleting an activity never changes past rows.
         </p>
         {report.history.length === 0 ? (
-          <p className="text-slate-600">No practice runs yet.</p>
+          <p className="text-soft">No practice runs yet.</p>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full min-w-[40rem] text-left text-sm">
               <thead>
-                <tr className="border-b border-slate-200 text-xs uppercase tracking-wide text-slate-500">
+                <tr className="border-b border-line text-sm text-soft">
                   <th className="py-2 pr-3">Completed</th>
                   <th className="py-2 pr-3">Activity</th>
                   <th className="py-2 pr-3">Version</th>
@@ -351,27 +287,27 @@ export default function TeacherStudentDetailPage() {
               </thead>
               <tbody>
                 {report.history.map((entry) => (
-                  <tr key={entry.resultId} className="border-b border-slate-100">
-                    <td className="py-3 pr-3 text-slate-600">
+                  <tr key={entry.resultId} className="border-b border-line">
+                    <td className="py-3 pr-3 text-soft">
                       {formatDate(entry.completedAt)}
                     </td>
-                    <td className="py-3 pr-3 font-semibold text-slate-800">
+                    <td className="py-3 pr-3 font-semibold text-ink">
                       {entry.activityTitle}
                     </td>
-                    <td className="py-3 pr-3 text-slate-600">v{entry.activityRevision}</td>
-                    <td className="py-3 pr-3 whitespace-nowrap text-amber-500">
-                      {starsText(entry.stars)}
+                    <td className="py-3 pr-3 text-soft">v{entry.activityRevision}</td>
+                    <td className="py-3 pr-3 whitespace-nowrap text-sun-deep">
+                      <StarRow count={entry.stars} className="h-5 w-5" />
                     </td>
-                    <td className="py-3 pr-3 text-slate-600">
+                    <td className="py-3 pr-3 text-soft">
                       {entry.correctCount}/{entry.totalItems}
                     </td>
                     <td className="py-3">
                       {entry.syncedFrom === "OFFLINE_SYNC" ? (
-                        <span className="rounded-full bg-sky-100 px-2 py-1 text-xs font-bold text-sky-700">
-                          Offline sync
+                        <span className="rounded-full bg-lake-wash px-2 py-1 text-sm font-bold text-lake">
+                          Synced later
                         </span>
                       ) : (
-                        <span className="text-xs text-slate-500">Online</span>
+                        <span className="text-sm text-soft">Online</span>
                       )}
                     </td>
                   </tr>
@@ -382,17 +318,17 @@ export default function TeacherStudentDetailPage() {
         )}
       </div>
 
-      <div className="rounded-3xl bg-white p-6 shadow">
-        <h2 className="text-lg font-bold text-slate-700">Tablet</h2>
+      <div className="bp-panel p-6">
+        <h2 className="text-xl font-semibold">Tablet</h2>
         {!report.student.bound ? (
-          <p className="mt-2 text-slate-600">
+          <p className="mt-2 text-soft">
             No tablet is bound. The student can bind one with the class code and
             a teacher confirmation.
           </p>
         ) : (
           <>
-            <p className="mt-2 text-sm text-slate-600">
-              Ask the student to open the app while online first — anything still
+            <p className="mt-2 text-sm text-soft">
+              Ask the student to open the app while online first: anything still
               saved on the tablet uploads then, and stars are complete.
             </p>
             <div className="mt-4 flex flex-wrap gap-3">
@@ -403,7 +339,7 @@ export default function TeacherStudentDetailPage() {
                   setPassword("");
                   setAcknowledged(false);
                 }}
-                className="min-h-12 rounded-xl bg-sky-700 px-5 text-sm font-bold text-white transition active:scale-95"
+                className="bp-btn bp-btn-primary"
               >
                 Safe unbind (child is here)
               </button>
@@ -414,7 +350,7 @@ export default function TeacherStudentDetailPage() {
                   setPassword("");
                   setAcknowledged(false);
                 }}
-                className="min-h-12 rounded-xl bg-rose-100 px-5 text-sm font-bold text-rose-700 transition active:scale-95"
+                className="bp-btn bp-btn-danger"
               >
                 Force unbind (tablet lost)
               </button>
@@ -423,8 +359,8 @@ export default function TeacherStudentDetailPage() {
         )}
 
         {unbindMode === "SAFE" && report.student.bound && (
-          <div className="mt-4 flex flex-col gap-3 rounded-2xl bg-sky-50 p-4">
-            <p className="text-sm font-semibold text-sky-900">
+          <div className="mt-4 flex flex-col gap-3 rounded-2xl bg-lake-wash p-4">
+            <p className="text-sm font-semibold text-ink">
               Confirm the tablet has been opened online and shows no pending
               work, then unbind.
             </p>
@@ -433,22 +369,22 @@ export default function TeacherStudentDetailPage() {
                 type="button"
                 disabled={busy}
                 onClick={() => void unbind(false)}
-                className="min-h-12 rounded-xl bg-emerald-600 px-5 text-sm font-bold text-white transition active:scale-95 disabled:opacity-40"
+                className="bp-btn bp-btn-primary"
               >
-                {busy ? "Unbinding…" : "It has synced — unbind"}
+                {busy ? "Unbinding…" : "It has synced, unbind"}
               </button>
               <button
                 type="button"
                 disabled={busy}
                 onClick={() => void unbind(true)}
-                className="min-h-12 rounded-xl bg-amber-100 px-5 text-sm font-bold text-amber-800 transition active:scale-95 disabled:opacity-40"
+                className="bp-btn"
               >
                 Skip sync and unbind
               </button>
               <button
                 type="button"
                 onClick={() => setUnbindMode(null)}
-                className="min-h-12 rounded-xl bg-white px-5 text-sm font-bold text-slate-700"
+                className="bp-btn"
               >
                 Cancel
               </button>
@@ -457,8 +393,8 @@ export default function TeacherStudentDetailPage() {
         )}
 
         {unbindMode === "FORCE" && report.student.bound && (
-          <div className="mt-4 flex flex-col gap-3 rounded-2xl bg-rose-50 p-4">
-            <p className="text-sm font-semibold text-rose-900">
+          <div className="mt-4 flex flex-col gap-3 rounded-2xl bg-clay-wash p-4">
+            <p className="text-sm font-semibold text-ink">
               Use this only when the tablet is lost or broken. This cannot be
               undone. Stars and history stay; only the device link is removed.
             </p>
@@ -468,14 +404,14 @@ export default function TeacherStudentDetailPage() {
               onChange={(event) => setPassword(event.target.value)}
               placeholder="Your teacher password"
               autoComplete="off"
-              className="min-h-12 rounded-xl border-2 border-rose-300 bg-white px-4 text-sm"
+              className="bp-field"
             />
-            <label className="flex items-center gap-2 text-sm text-rose-900">
+            <label className="flex items-center gap-2 text-sm text-ink">
               <input
                 type="checkbox"
                 checked={acknowledged}
                 onChange={(event) => setAcknowledged(event.target.checked)}
-                className="h-5 w-5 accent-rose-700"
+                className="h-5 w-5 accent-clay"
               />
               I understand this tablet cannot be used for this student again.
             </label>
@@ -484,14 +420,14 @@ export default function TeacherStudentDetailPage() {
                 type="button"
                 disabled={busy || !password || !acknowledged}
                 onClick={() => void unbind(false)}
-                className="min-h-12 rounded-xl bg-rose-700 px-5 text-sm font-bold text-white transition active:scale-95 disabled:opacity-40"
+                className="bp-btn bp-btn-danger"
               >
                 {busy ? "Unbinding…" : "Force unbind"}
               </button>
               <button
                 type="button"
                 onClick={() => setUnbindMode(null)}
-                className="min-h-12 rounded-xl bg-white px-5 text-sm font-bold text-slate-700"
+                className="bp-btn"
               >
                 Cancel
               </button>

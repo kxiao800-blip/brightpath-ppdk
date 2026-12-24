@@ -1,33 +1,32 @@
 "use client";
 
+import type { ContentLibraryItem as LibraryItem } from "@/lib/services/assignments";
+import { useLibraryFilter } from "@/app/components/library-filter";
+
 import { useCallback, useEffect, useState } from "react";
 import {
   clearStaffSession,
   getStaffSession,
   type StaffSession,
 } from "@/lib/staff-session";
+import type { EngineType, LearningCategory } from "@/lib/entities";
+import { COLORS } from "@/engines/color-match";
+import { categoryFor, LEARNING_CATEGORIES } from "@/lib/learning-category";
+import ActivityPicture from "@/app/components/activity-picture";
+import { areaOf, CategoryTag } from "@/app/components/category";
+import { Icon } from "@/app/components/icons";
+import Swatch from "@/app/components/swatch";
 import PicturePicker from "./picture-picker";
+import StaffLoading from "@/app/components/staff-loading";
 
 /**
  * Teacher content CRUD (T8.4, PRD F10 P0).
  *
- * Authors pick one of the three registered engines, bilingual question text,
- * pictures from the self-drawn gallery and the correct answer. Saving an edit
+ * Authors pick one of the registered engines and a learning area, then add
+ * question text, pictures from the self-drawn gallery and the correct answer. Saving an edit
  * increments the content revision; deleting is a soft delete, so children
  * lose the card while every past result keeps the revision it was answered at.
  */
-
-interface LibraryItem {
-  id: string;
-  titleEn: string;
-  titleMs: string | null;
-  engineType: string;
-  source: string;
-  revision: number;
-  questionCount: number;
-  coverImageUrl: string | null;
-  assignedCount: number;
-}
 
 interface EditorOption {
   textEn: string;
@@ -45,24 +44,27 @@ interface EditorGroup {
   options: EditorOption[];
 }
 
-type EngineType = "PAIRING" | "LISTEN_PICK" | "COUNTING" | "PUZZLE";
-
-const ENGINE_LABELS: Record<EngineType, string> = {
-  PAIRING: "Picture and word · read the word under a picture",
-  LISTEN_PICK: "Listen · hear a word, pick a picture",
-  COUNTING: "Counting · count the objects, pick a number",
-  PUZZLE: "Puzzle · drag the pieces back together",
+const ENGINE_CHOICES: Record<EngineType, string> = {
+  PAIRING: "Picture and word: read the word under a picture",
+  LISTEN_PICK: "Listen and pick: hear a word, pick a picture",
+  COUNTING: "Count and pick: count the objects, pick a number",
+  PUZZLE: "Puzzle: drag the pieces back together",
+  COLOR_MATCH: "Color Match: find the same colour",
 };
 
 const NUMBER_CHOICES = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10"];
+const COLOR_NAMES = Object.keys(COLORS);
 const DEFAULT_IMAGES = ["/gallery/cat.jpg", "/gallery/dog.jpg", "/gallery/fish.jpg"];
 
-function defaultOption(index: number): EditorOption {
+function defaultOption(index: number, engineType: EngineType): EditorOption {
   return {
     textEn: "",
     textMs: "",
     imageUrl: DEFAULT_IMAGES[index % DEFAULT_IMAGES.length],
-    value: String(index + 2),
+    value:
+      engineType === "COLOR_MATCH"
+        ? COLOR_NAMES[index % COLOR_NAMES.length]
+        : String(index + 2),
     correct: index === 0,
   };
 }
@@ -74,17 +76,20 @@ function defaultGroup(engineType: EngineType): EditorGroup {
         ? "How many?"
         : engineType === "PUZZLE"
           ? "Assemble the picture"
-          : "",
+          : engineType === "COLOR_MATCH"
+            ? "Find the same colour"
+            : "",
     promptMs: "",
     imageUrl: "/gallery/apple.jpg",
     count: 3,
-    options: engineType === "PUZZLE" ? [] : [0, 1, 2].map((index) => defaultOption(index)),
+    options: engineType === "PUZZLE" ? [] : [0, 1, 2].map((index) => defaultOption(index, engineType)),
   };
 }
 
 export default function ContentPage() {
   const [staff, setStaff] = useState<StaffSession | null>(null);
   const [library, setLibrary] = useState<LibraryItem[]>([]);
+  const { controls, matches } = useLibraryFilter(library);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -95,6 +100,7 @@ export default function ContentPage() {
   const [titleEn, setTitleEn] = useState("");
   const [titleMs, setTitleMs] = useState("");
   const [engineType, setEngineType] = useState<EngineType>("PAIRING");
+  const [category, setCategory] = useState<LearningCategory>("LITERACY");
   const [groups, setGroups] = useState<EditorGroup[]>([defaultGroup("PAIRING")]);
   const [editingRevision, setEditingRevision] = useState<number | null>(null);
 
@@ -134,6 +140,7 @@ export default function ContentPage() {
     setTitleEn("");
     setTitleMs("");
     setEngineType("PAIRING");
+    setCategory(categoryFor("PAIRING"));
     setGroups([defaultGroup("PAIRING")]);
     setError(null);
     setNotice(null);
@@ -155,6 +162,7 @@ export default function ContentPage() {
       titleEn: string;
       titleMs: string | null;
       engineType: EngineType;
+      category: LearningCategory;
       revision: number;
       groups: Array<{
         promptEn: string;
@@ -176,6 +184,7 @@ export default function ContentPage() {
     setTitleEn(data.titleEn);
     setTitleMs(data.titleMs ?? "");
     setEngineType(data.engineType);
+    setCategory(data.category);
     setGroups(
       data.groups.map((group) => ({
         promptEn: group.promptEn,
@@ -185,7 +194,7 @@ export default function ContentPage() {
         options: group.options.map((option, index) => ({
           textEn: option.textEn ?? "",
           textMs: option.textMs ?? "",
-          imageUrl: option.imageUrl ?? DEFAULT_IMAGES[index % DEFAULT_IMAGES.length],
+          imageUrl: option.imageUrl ?? (data.engineType === "PAIRING" ? "" : DEFAULT_IMAGES[index % DEFAULT_IMAGES.length]),
           value: option.value ?? String(index + 2),
           correct: option.correct,
         })),
@@ -195,6 +204,7 @@ export default function ContentPage() {
 
   function changeEngine(next: EngineType) {
     setEngineType(next);
+    setCategory(categoryFor(next));
     setGroups([defaultGroup(next)]);
   }
 
@@ -245,7 +255,10 @@ export default function ContentPage() {
               ...group,
               options: [
                 ...group.options,
-                defaultOption(group.options.length),
+                {
+                  ...defaultOption(group.options.length, engineType),
+                  imageUrl: group.options[0].imageUrl ? DEFAULT_IMAGES[group.options.length % DEFAULT_IMAGES.length] : "",
+                },
               ],
             }
           : group,
@@ -270,14 +283,16 @@ export default function ContentPage() {
     setNotice(null);
     setBusy(true);
     try {
+      const usesValue = engineType === "COUNTING" || engineType === "COLOR_MATCH";
       const payload = {
         titleEn,
         titleMs,
         engineType,
+        category,
         groups: groups.map((group) => ({
           promptEn: group.promptEn,
           promptMs: group.promptMs,
-          imageUrl: group.imageUrl,
+          imageUrl: engineType === "COLOR_MATCH" ? null : group.imageUrl,
           count: engineType === "COUNTING" ? group.count : null,
           options:
             engineType === "PUZZLE"
@@ -285,8 +300,8 @@ export default function ContentPage() {
               : group.options.map((option) => ({
                   textEn: option.textEn,
                   textMs: option.textMs,
-                  imageUrl: engineType === "COUNTING" ? null : option.imageUrl,
-                  value: engineType === "COUNTING" ? option.value : null,
+                  imageUrl: usesValue ? null : option.imageUrl,
+                  value: usesValue ? option.value : null,
                   correct: option.correct,
                 })),
         })),
@@ -310,7 +325,7 @@ export default function ContentPage() {
       setNotice(
         isNew
           ? "Activity created. Assign it from the Assign page."
-          : `Saved — content version is now v${data.revision}. Past results keep their own version.`,
+          : `Saved. The content version is now v${data.revision}. Past results keep their own version.`,
       );
       setEditingId(null);
       setIsNew(false);
@@ -349,79 +364,88 @@ export default function ContentPage() {
   }
 
   if (!staff) {
-    return (
-      <section className="mx-auto max-w-2xl rounded-3xl bg-white p-8 text-center shadow">
-        <p className="text-lg font-semibold text-slate-700">Loading…</p>
-      </section>
-    );
+    return <StaffLoading />;
   }
 
   return (
-    <section className="mx-auto flex max-w-4xl flex-col gap-6">
+    <section className="flex flex-col gap-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-slate-800">Activity content</h1>
-          <p className="text-sm text-slate-600">
-            Preset packs plus your own questions. Choose a library picture or
-            upload a picture for your activity.
+          <h1 className="text-3xl font-bold">Activity content</h1>
+          <p className="mt-1 text-soft">
+            Edit a pack or create an activity with your own pictures.
           </p>
         </div>
         <button
           type="button"
           onClick={startNew}
           disabled={busy || uploading}
-          className="min-h-12 rounded-xl bg-sky-700 px-5 text-sm font-bold text-white transition active:scale-95"
+          className="bp-btn bp-btn-primary"
         >
-          + New activity
+          <Icon name="plus" className="h-5 w-5" /> New activity
         </button>
       </div>
 
       {error && (
-        <p role="alert" className="rounded-xl bg-rose-100 px-4 py-3 text-rose-700">
+        <p role="alert" className="bp-note bp-note-error">
           {error}
         </p>
       )}
       {notice && (
-        <p role="status" className="rounded-xl bg-emerald-100 px-4 py-3 text-emerald-800">
+        <p role="status" className="bp-note bp-note-ok">
           {notice}
         </p>
       )}
 
       {editingId && (
-        <fieldset disabled={busy || uploading} className="flex min-w-0 flex-col gap-5 rounded-3xl bg-white p-6 shadow">
+        <fieldset disabled={busy || uploading} className="flex min-w-0 flex-col gap-5 bp-panel p-6">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-lg font-bold text-slate-700">
+            <h2 className="text-xl font-semibold">
               {isNew ? "New activity" : `Edit activity (v${editingRevision ?? "?"})`}
             </h2>
             <button
               type="button"
               onClick={() => setEditingId(null)}
-              className="text-sm font-semibold text-slate-500 hover:underline"
+              className="text-sm font-semibold text-soft hover:underline"
             >
               Close
             </button>
           </div>
 
-          <div className="grid gap-3 sm:grid-cols-2">
-            <label className="flex flex-col gap-1 text-sm font-semibold text-slate-700">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <label className="flex flex-col gap-1 text-[0.9375rem] font-semibold">
               Title (English)
               <input
                 value={titleEn}
                 onChange={(event) => setTitleEn(event.target.value)}
                 maxLength={60}
-                className="min-h-12 rounded-xl border-2 border-slate-300 px-3 font-normal"
+                className="bp-field"
               />
             </label>
-            <label className="flex flex-col gap-1 text-sm font-semibold text-slate-700">
+            <label className="flex flex-col gap-1 text-[0.9375rem] font-semibold">
               Activity type
               <select
                 value={engineType}
                 onChange={(event) => changeEngine(event.target.value as EngineType)}
-                className="min-h-12 rounded-xl border-2 border-slate-300 px-3 font-normal"
+                className="bp-field"
               >
-                {(Object.keys(ENGINE_LABELS) as EngineType[]).map((type) => (
+                {(Object.keys(ENGINE_CHOICES) as EngineType[]).map((type) => (
                   <option key={type} value={type}>
-                    {ENGINE_LABELS[type]}
+                    {ENGINE_CHOICES[type]}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="flex flex-col gap-1 text-[0.9375rem] font-semibold">
+              Learning area
+              <select
+                value={category}
+                onChange={(event) => setCategory(event.target.value as LearningCategory)}
+                className="bp-field"
+              >
+                {(Object.keys(LEARNING_CATEGORIES) as LearningCategory[]).map((area) => (
+                  <option key={area} value={area}>
+                    {LEARNING_CATEGORIES[area].label}: {LEARNING_CATEGORIES[area].hint.toLowerCase()}
                   </option>
                 ))}
               </select>
@@ -429,9 +453,9 @@ export default function ContentPage() {
           </div>
 
           {groups.map((group, groupIndex) => (
-            <div key={groupIndex} className="rounded-2xl bg-slate-50 p-4">
+            <div key={groupIndex} className="rounded-2xl bg-mist p-5">
               <div className="mb-3 flex items-center justify-between">
-                <p className="text-sm font-bold text-slate-700">
+                <p className="text-sm font-bold text-ink">
                   Question {groupIndex + 1}
                 </p>
                 {groups.length > 1 && (
@@ -442,7 +466,7 @@ export default function ContentPage() {
                         current.filter((_, position) => position !== groupIndex),
                       )
                     }
-                    className="text-xs font-semibold text-rose-600 hover:underline"
+                    className="text-sm font-semibold text-clay hover:underline"
                   >
                     Remove
                   </button>
@@ -450,8 +474,8 @@ export default function ContentPage() {
               </div>
 
               <div className="grid gap-3 sm:grid-cols-2">
-                <label className="flex flex-col gap-1 text-xs font-semibold text-slate-600">
-                  {engineType === "COUNTING"
+                <label className="flex flex-col gap-1 text-[0.9375rem] font-semibold">
+                  {engineType === "COUNTING" || engineType === "COLOR_MATCH"
                     ? "Question text (English)"
                     : engineType === "LISTEN_PICK"
                       ? "Word to say (English)"
@@ -464,11 +488,11 @@ export default function ContentPage() {
                       updateGroup(groupIndex, { promptEn: event.target.value })
                     }
                     maxLength={120}
-                    className="min-h-12 rounded-xl border-2 border-slate-300 bg-white px-3 font-normal"
+                    className="bp-field"
                   />
                 </label>
 
-                {engineType !== "LISTEN_PICK" && (
+                {engineType !== "LISTEN_PICK" && engineType !== "COLOR_MATCH" && (
                   <PicturePicker
                     label={engineType === "COUNTING" ? "Picture to count" : engineType === "PUZZLE" ? "Picture to assemble" : "Target picture"}
                     value={group.imageUrl}
@@ -479,14 +503,14 @@ export default function ContentPage() {
                 )}
 
                 {engineType === "COUNTING" && (
-                  <label className="flex flex-col gap-1 text-xs font-semibold text-slate-600">
+                  <label className="flex flex-col gap-1 text-[0.9375rem] font-semibold">
                     How many to show
                     <select
                       value={String(group.count)}
                       onChange={(event) =>
                         updateGroup(groupIndex, { count: Number(event.target.value) })
                       }
-                      className="min-h-12 rounded-xl border-2 border-slate-300 bg-white px-3 font-normal"
+                      className="bp-field"
                     >
                       {NUMBER_CHOICES.map((value) => (
                         <option key={value} value={value}>
@@ -498,8 +522,8 @@ export default function ContentPage() {
                 )}
               </div>
 
-              {engineType !== "COUNTING" && group.imageUrl && (
-                <div className="mt-3 flex items-center gap-2 text-xs text-slate-500">
+              {(engineType === "PAIRING" || engineType === "PUZZLE") && group.imageUrl && (
+                <div className="mt-3 flex items-center gap-2 text-sm text-soft">
                   Target:
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
@@ -511,14 +535,28 @@ export default function ContentPage() {
               )}
 
               {engineType === "PUZZLE" ? (
-                <p className="mt-3 rounded-xl bg-sky-50 p-3 text-xs text-slate-600">
-                  Children rebuild this picture from its pieces — no answers needed.
+                <p className="mt-3 rounded-xl bg-lake-wash p-3 text-sm text-soft">
+                  Children rebuild this picture from its pieces, so no answers are needed.
                 </p>
               ) : (
               <div className="mt-4 flex flex-col gap-2">
-                <p className="text-xs font-bold uppercase tracking-wide text-slate-500">
+                <p className="text-sm font-semibold text-soft">
                   Answers (tap the circle to mark the correct one)
                 </p>
+                {engineType === "PAIRING" && (
+                  <label className="flex items-center gap-2 text-sm font-medium">
+                    <input type="checkbox" checked={!group.options[0]?.imageUrl}
+                      onChange={(event) => {
+                        const words = event.target.checked;
+                        updateGroup(groupIndex, {
+                          options: group.options.map((option, i) => ({
+                            ...option, imageUrl: words ? "" : DEFAULT_IMAGES[i % DEFAULT_IMAGES.length],
+                          })),
+                        });
+                      }} />
+                    Use text answers
+                  </label>
+                )}
                 {group.options.map((option, optionIndex) => (
                   <div
                     key={optionIndex}
@@ -530,9 +568,27 @@ export default function ContentPage() {
                       checked={option.correct}
                       onChange={() => markCorrect(groupIndex, optionIndex)}
                       aria-label={`Mark answer ${optionIndex + 1} correct`}
-                      className="h-5 w-5 accent-emerald-600"
+                      className="h-5 w-5 accent-lake"
                     />
-                    {engineType === "COUNTING" ? (
+                    {engineType === "COLOR_MATCH" ? (
+                      <>
+                        <Swatch swatch={COLORS[option.value] ?? COLORS.red} className="h-12 w-12" />
+                        <select
+                          value={option.value}
+                          aria-label={`Answer ${optionIndex + 1} colour`}
+                          onChange={(event) =>
+                            updateOption(groupIndex, optionIndex, { value: event.target.value })
+                          }
+                          className="bp-field !w-44 capitalize"
+                        >
+                          {COLOR_NAMES.map((name) => (
+                            <option key={name} value={name}>
+                              {name}
+                            </option>
+                          ))}
+                        </select>
+                      </>
+                    ) : engineType === "COUNTING" ? (
                       <select
                         value={option.value}
                         onChange={(event) =>
@@ -540,7 +596,7 @@ export default function ContentPage() {
                             value: event.target.value,
                           })
                         }
-                        className="min-h-11 rounded-lg border-2 border-slate-300 px-3 text-sm"
+                        className="bp-field"
                       >
                         {NUMBER_CHOICES.map((value) => (
                           <option key={value} value={value}>
@@ -548,6 +604,10 @@ export default function ContentPage() {
                           </option>
                         ))}
                       </select>
+                    ) : engineType === "PAIRING" && !option.imageUrl ? (
+                      <input aria-label={`Answer ${optionIndex + 1} text`} value={option.textEn}
+                        onChange={(event) => updateOption(groupIndex, optionIndex, { textEn: event.target.value })}
+                        className="bp-field min-w-0 flex-1" placeholder="Answer" maxLength={60} />
                     ) : (
                       <>
                         <PicturePicker
@@ -561,7 +621,7 @@ export default function ContentPage() {
                         <img
                           src={option.imageUrl}
                           alt=""
-                          className="h-10 w-10 rounded-lg bg-slate-50 object-contain p-1"
+                          className="h-10 w-10 rounded-lg bg-mist object-contain p-1"
                         />
                         <input
                           value={option.textEn}
@@ -572,7 +632,7 @@ export default function ContentPage() {
                           }
                           placeholder="Word (optional)"
                           maxLength={60}
-                          className="min-h-11 w-36 rounded-lg border-2 border-slate-300 px-2 text-sm"
+                          className="bp-field !w-40"
                         />
                       </>
                     )}
@@ -580,7 +640,7 @@ export default function ContentPage() {
                       <button
                         type="button"
                         onClick={() => removeOption(groupIndex, optionIndex)}
-                        className="ml-auto text-xs font-semibold text-rose-600 hover:underline"
+                        className="ml-auto text-sm font-semibold text-clay hover:underline"
                       >
                         Remove
                       </button>
@@ -591,7 +651,7 @@ export default function ContentPage() {
                   <button
                     type="button"
                     onClick={() => addOption(groupIndex)}
-                    className="self-start text-xs font-semibold text-sky-700 hover:underline"
+                    className="self-start text-sm font-semibold text-lake hover:underline"
                   >
                     + Add answer
                   </button>
@@ -608,7 +668,7 @@ export default function ContentPage() {
                 onClick={() =>
                   setGroups((current) => [...current, defaultGroup(engineType)])
                 }
-                className="min-h-12 rounded-xl bg-slate-200 px-5 text-sm font-bold text-slate-700"
+                className="bp-btn"
               >
                 + Add question
               </button>
@@ -617,7 +677,7 @@ export default function ContentPage() {
               type="button"
               disabled={busy || uploading}
               onClick={save}
-              className="min-h-12 flex-1 rounded-xl bg-emerald-600 px-5 text-sm font-bold text-white transition active:scale-95 disabled:opacity-40"
+              className="bp-btn bp-btn-primary flex-1"
             >
               {busy ? "Saving…" : isNew ? "Create activity" : "Save changes"}
             </button>
@@ -625,48 +685,34 @@ export default function ContentPage() {
         </fieldset>
       )}
 
-      <div className="grid gap-3 sm:grid-cols-2">
-        {library.map((item) => (
+      {controls}
+      <div className="bp-packs grid gap-4 md:grid-cols-2">
+        {matches.map((item) => (
           <div
             key={item.id}
-            className="flex flex-col gap-3 rounded-2xl bg-white p-4 shadow"
+            className="flex flex-col gap-3 bp-panel p-4"
           >
             <div className="flex items-center gap-3">
-              {item.coverImageUrl ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  src={item.coverImageUrl}
-                  alt=""
-                  className="h-14 w-14 rounded-xl bg-slate-50 object-contain p-1"
-                />
-              ) : (
-                <span className="flex h-14 w-14 items-center justify-center rounded-xl bg-slate-50 text-2xl">
-                  🎧
-                </span>
-              )}
+              <ActivityPicture src={item.coverImageUrl} engineType={item.engineType} area={areaOf(item)} className="h-16 w-16 !rounded-xl" />
               <div className="min-w-0">
-                <p className="truncate font-bold text-slate-800">{item.titleEn}</p>
-                <p className="truncate text-xs text-slate-500">
-                  {item.questionCount} questions · v{item.revision} ·{" "}
-                  {item.assignedCount} assigned
+                <p className="break-words font-bold text-ink">{item.titleEn}</p>
+                <p className="text-sm text-soft">
+                  {item.questionCount} questions, assigned to {item.assignedCount}
                 </p>
-                <span
-                  className={`mt-1 inline-block rounded-full px-2 py-0.5 text-[11px] font-bold ${
-                    item.source === "PRESET"
-                      ? "bg-slate-100 text-slate-600"
-                      : "bg-sky-100 text-sky-700"
-                  }`}
-                >
-                  {item.source === "PRESET" ? "Preset" : "Teacher-created"}
+                <span className="mt-1.5 flex flex-wrap items-center gap-2">
+                  <CategoryTag area={areaOf(item)} />
+                  {item.source !== "PRESET" && (
+                    <span className="text-sm text-soft">Made by a teacher</span>
+                  )}
                 </span>
               </div>
             </div>
-            <div className="flex gap-2">
+            <div className="mt-auto flex gap-2 border-t border-line pt-3">
               <button
                 type="button"
                 onClick={() => void startEdit(item.id)}
                 disabled={busy || uploading}
-                className="min-h-11 flex-1 rounded-xl bg-slate-200 text-sm font-bold text-slate-700"
+                className="bp-btn flex-1"
               >
                 Edit
               </button>
@@ -674,7 +720,7 @@ export default function ContentPage() {
                 type="button"
                 onClick={() => void remove(item)}
                 disabled={busy || uploading}
-                className="min-h-11 flex-1 rounded-xl bg-rose-100 text-sm font-bold text-rose-700"
+                className="bp-btn bp-btn-quiet text-clay"
               >
                 Delete
               </button>

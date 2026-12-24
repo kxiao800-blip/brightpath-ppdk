@@ -1,25 +1,13 @@
 "use client";
 
-import Image from "next/image";
-import { useEffect, useState } from "react";
+import type { CSSProperties } from "react";
 import { useRouter } from "next/navigation";
-import {
-  cacheProgress,
-  getCachedActivities,
-  getCachedProgress,
-  mergeOfflineProgress,
-  type StudentProgressView,
-} from "@/lib/offline/cache";
-import { localBestIncludingPending } from "@/lib/offline/queue";
-import {
-  clearStoredSession,
-  getStoredSession,
-  studentFetch,
-  type StudentSession,
-} from "@/lib/session/student-session";
+import { useStudentProgress } from "../use-student-progress";
+import ActivityPicture from "../../components/activity-picture";
+import { areaOf } from "../../components/category";
+import { Icon, Star, StarRow } from "../../components/icons";
 import MorphButton from "../../components/morph-button";
-import StudentHeader, { OfflineNotice } from "../../components/student-header";
-import { USMFooter } from "../../components/usm-brand";
+import StudentHeader, { OfflineNotice, PageLoading } from "../../components/student-header";
 
 /**
  * My progress (T5.4, PRD F6): a star total and one badge per content pack.
@@ -27,190 +15,92 @@ import { USMFooter } from "../../components/usm-brand";
  */
 export default function ProgressPage() {
   const router = useRouter();
-  const [session, setSession] = useState<StudentSession | null>(null);
-  const [progress, setProgress] = useState<StudentProgressView | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [offlineUsed, setOfflineUsed] = useState(false);
+  const { session, progress, error, offlineUsed } = useStudentProgress();
 
-  useEffect(() => {
-    const stored = getStoredSession();
-    if (!stored) {
-      router.replace("/");
-      return;
-    }
-    setSession(stored);
+  if (!session) return <PageLoading />;
 
-    let cancelled = false;
-    void (async () => {
-      let serverProgress: StudentProgressView | null = await getCachedProgress();
-      let online = false;
-
-      if (stored.token) {
-        try {
-          const res = await studentFetch("/api/student/progress");
-          if (res.status === 401 || res.status === 403) {
-            clearStoredSession();
-            router.replace("/");
-            return;
-          }
-          if (res.ok) {
-            const data = (await res.json()) as StudentProgressView;
-            serverProgress = data;
-            online = true;
-            await cacheProgress(data);
-          }
-        } catch {
-          // Offline: use cached stars below.
-        }
-      }
-
-      const [fallbackList, localBests] = await Promise.all([
-        getCachedActivities(),
-        localBestIncludingPending(),
-      ]);
-      if (cancelled) return;
-      const merged = mergeOfflineProgress(serverProgress, fallbackList, localBests);
-      if (merged) setProgress(merged);
-      else setError("Can't reach the school server right now. Please try again.");
-      setOfflineUsed(!online);
-    })();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [router]);
-
-  if (!session) {
-    return (
-      <main className="bp-sky-page flex min-h-screen items-center justify-center">
-        <p className="text-xl font-extrabold text-slate-600">Loading…</p>
-      </main>
-    );
-  }
-
-  const finished = progress ? progress.completedCount === progress.totalActivities : false;
+  // Badges already won come first, so the page opens with something to enjoy.
+  const items = progress
+    ? [...progress.items].sort((a, b) => Number(b.completed) - Number(a.completed))
+    : [];
 
   return (
-    <main className="bp-sky-page flex min-h-screen flex-col gap-5 px-4 pb-8 pt-2 md:px-8">
-      <StudentHeader
-        title="My stars"
-        subtitle="Every star is yours to keep"
-        avatar={session.student.avatar}
-        photoUrl={session.student.photoUrl}
-        backHref="/home"
-      />
+    <main className="bp-page bp-library px-4 py-6 sm:px-8">
+      <div className="mx-auto flex w-full max-w-5xl flex-col gap-8">
+        <StudentHeader
+          title="My stars"
+          avatar={session.student.avatar}
+          photoUrl={session.student.photoUrl}
+        />
 
-      <div className="mx-auto flex w-full max-w-6xl flex-col gap-5">
-        {offlineUsed && <OfflineNotice>Offline — stars saved on this tablet</OfflineNotice>}
+        {offlineUsed && <OfflineNotice>No internet. Your stars are safe on this tablet.</OfflineNotice>}
 
         {error && (
-          <p role="alert" className="bp-card p-5 text-center text-lg font-bold text-rose-600">
-            {error}
+          <div role="alert" className="bp-card flex flex-col items-center gap-5 p-10 text-center">
+            <Icon name="cloudAlert" className="h-20 w-20 text-lake" />
+            <p className="text-2xl font-semibold">We can’t reach the school yet.</p>
+            <MorphButton onClick={() => window.location.reload()}>Try again</MorphButton>
+          </div>
+        )}
+
+        {!progress && !error && (
+          <p role="status" className="py-16 text-center text-2xl font-semibold text-soft">
+            Finding your stars…
           </p>
         )}
 
         {progress && (
-          <>
-            <section className="bp-card bp-rise relative overflow-hidden p-6 md:p-8">
-              <div
-                aria-hidden
-                className="pointer-events-none absolute inset-0 bg-[radial-gradient(360px_180px_at_85%_10%,#fef3c7,transparent_70%)]"
-              />
-              <div className="relative flex flex-col items-center gap-3 text-center">
-                <span className="animate-pop text-7xl" aria-hidden>
-                  {finished ? "🏆" : "⭐"}
-                </span>
-                <span className="text-6xl font-extrabold leading-none text-amber-500 md:text-7xl">
-                  {progress.totalStars}
-                </span>
-                <span className="text-lg font-extrabold text-slate-600">
-                  {progress.totalStars === 1 ? "star collected" : "stars collected"}
-                </span>
-                <span className="bp-chip bg-emerald-100 text-emerald-800">
-                  {progress.completedCount} of {progress.totalActivities} activities finished
-                </span>
-              </div>
-            </section>
-
-            {progress.items.length === 0 ? (
-              <div className="bp-card bp-rise flex flex-col items-center gap-4 p-10 text-center">
-                <span className="text-6xl" aria-hidden>
-                  🌱
-                </span>
-                <p className="text-xl font-bold text-slate-600">
-                  Your badges will grow here. Ask your teacher for an activity!
-                </p>
-              </div>
-            ) : (
-              <section className="bp-stagger grid grid-cols-2 gap-4 md:grid-cols-4 md:gap-5">
-                {progress.items.map((item) => (
-                  <article
-                    key={item.assignmentId}
-                    className="bp-card bp-card-hover flex min-h-56 flex-col items-center justify-between gap-2 p-4 text-center"
-                  >
-                    <span
-                      className={`flex h-24 w-24 items-center justify-center rounded-full ${
-                        item.completed
-                          ? "bg-amber-100 ring-8 ring-amber-300"
-                          : "bg-slate-100 ring-4 ring-slate-200"
-                      }`}
-                    >
-                      {item.coverImageUrl ? (
-                        <Image
-                          src={item.coverImageUrl}
-                          alt=""
-                          width={80}
-                          height={80}
-                          unoptimized
-                          className={`h-16 w-16 object-contain ${item.completed ? "" : "opacity-50 grayscale"}`}
-                        />
-                      ) : (
-                        <span className="text-4xl" aria-hidden>
-                          🧩
-                        </span>
-                      )}
-                    </span>
-                    <div className="flex flex-col items-center gap-1">
-                      <span className="text-center text-sm font-extrabold leading-tight text-slate-800">
-                        {item.titleEn}
-                      </span>
-                      <span className="flex items-center gap-0.5 text-base" aria-hidden>
-                        {[1, 2, 3].map((star) => (
-                          <span
-                            key={star}
-                            className={star <= item.bestStars ? "" : "opacity-20 grayscale"}
-                          >
-                            ⭐
-                          </span>
-                        ))}
-                      </span>
-                    </div>
-                    <MorphButton
-                      variant={item.completed ? "sun" : "ghost"}
-                      size="md"
-                      onClick={() => router.push(`/home/activities/${item.assignmentId}`)}
-                      ariaLabel={
-                        item.completed
-                          ? `${item.titleEn}: ${item.bestStars} of 3 stars. Play again`
-                          : `${item.titleEn}: not finished yet. Play`
-                      }
-                    >
-                      {item.completed ? "Again" : "Play"}
-                    </MorphButton>
-                  </article>
-                ))}
-              </section>
-            )}
-          </>
+          <section
+            className="bp-rise bp-stars flex items-center justify-center gap-4 rounded-[2rem] p-5 sm:p-7"
+            role="img"
+            aria-label={`${progress.totalStars} stars collected`}
+          >
+            <Star className="bp-pop h-20 w-20 sm:h-24 sm:w-24" />
+            <span className="text-7xl font-bold tabular-nums sm:text-8xl">
+              {progress.totalStars}
+            </span>
+          </section>
         )}
 
-        {!progress && !error && (
-          <p className="py-10 text-center text-xl font-extrabold text-slate-600">
-            Loading your stars…
+        {progress && items.length === 0 && (
+          <p className="bp-card p-12 text-center text-2xl font-semibold">
+            Your badges will grow here.
           </p>
         )}
 
-        <USMFooter className="pt-2" />
+        <section className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4" aria-label="Badges">
+          {items.map((item, index) => (
+            <button
+              key={item.assignmentId}
+              type="button"
+              onClick={() => router.push(`/home/activities/${item.assignmentId}`)}
+              aria-label={
+                item.completed
+                  ? `${item.titleEn}: ${item.bestStars} of 3 stars. Play again`
+                  : `${item.titleEn}: not finished yet. Play`
+              }
+              style={{ "--i": Math.min(index, 8) } as CSSProperties}
+              className="bp-card bp-press bp-tile flex min-h-52 flex-col items-center gap-3 p-3 sm:p-5 text-center"
+            >
+              <span
+                className={`relative rounded-full border-[6px] ${
+                  item.completed ? "border-sun" : "border-dashed border-line"
+                }`}
+              >
+                <ActivityPicture
+                  src={item.coverImageUrl}
+                  engineType={item.engineType}
+                  area={areaOf(item)}
+                  className={`h-24 w-24 !rounded-full ${item.completed ? "" : "opacity-80"}`}
+                />
+              </span>
+              <span className="flex flex-1 items-center text-lg font-semibold leading-snug">
+                {item.titleEn}
+              </span>
+              <StarRow count={item.bestStars} />
+            </button>
+          ))}
+        </section>
       </div>
     </main>
   );

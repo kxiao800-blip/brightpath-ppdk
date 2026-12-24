@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import "../helpers/load-env";
-import { prisma } from "@/lib/db";
+import { closeDatabase, repo } from "@/lib/repositories";
 import { signStudentSession } from "@/lib/jwt";
 import { loginStaff } from "@/lib/services/auth";
 import { sha256Hex } from "@/lib/api-helpers";
@@ -60,19 +60,19 @@ beforeAll(async () => {
   if (!login.ok) throw new Error(login.error);
   staffToken = login.data.token;
 
-  const activity = await prisma.activity.findFirst({
+  const activity = await repo.learningActivity.findFirst({
     where: { deletedAt: null },
     orderBy: { createdAt: "asc" },
     select: { id: true },
   });
   if (!activity) throw new Error("Seed data missing: run npm run db:seed first");
 
-  const teacherUser = await prisma.user.findUniqueOrThrow({
+  const teacherUser = await repo.user.findUniqueOrThrow({
     where: { email: staffAccount.email },
     select: { id: true },
   });
 
-  const klass = await prisma.class.create({
+  const klass = await repo.learningClass.create({
     data: {
       name: "Unbind Test Class",
       classCode: `UBT${Date.now().toString(36).slice(-3).toUpperCase()}`,
@@ -83,29 +83,29 @@ beforeAll(async () => {
   classCode = klass.classCode;
 
   // A child in an unassigned class: this teacher must not be able to unbind.
-  const other = await prisma.class.create({
+  const other = await repo.learningClass.create({
     data: {
       name: "Unbind Other Class",
       classCode: `UBO${Date.now().toString(36).slice(-3).toUpperCase()}`,
     },
   });
   otherClassId = other.id;
-  const otherStudent = await prisma.student.create({
+  const otherStudent = await repo.student.create({
     data: { displayName: "Unbind Stranger", avatar: "owl", classId: other.id },
   });
   otherStudentId = otherStudent.id;
 
-  const student = await prisma.student.create({
+  const student = await repo.student.create({
     data: { displayName: "Unbind Test Kid", avatar: "frog", classId },
   });
   studentId = student.id;
 
-  const binding = await prisma.deviceBinding.create({
+  const binding = await repo.deviceBinding.create({
     data: { studentId, tokenHash: sha256Hex(`unbind-old-${studentId}`) },
   });
   bindingId = binding.id;
 
-  const assignment = await prisma.assignment.create({
+  const assignment = await repo.assignment.create({
     data: { activityId: activity.id, studentId, difficulty: "NORMAL" },
   });
   assignmentId = assignment.id;
@@ -129,25 +129,25 @@ beforeAll(async () => {
 
 afterAll(async () => {
   if (studentId) {
-    await prisma.assignmentBest.deleteMany({ where: { studentId } });
-    await prisma.activityResult.deleteMany({ where: { studentId } });
-    await prisma.assignment.deleteMany({ where: { studentId } });
+    await repo.studentReward.deleteMany({ where: { studentId } });
+    await repo.activityAttempt.deleteMany({ where: { studentId } });
+    await repo.assignment.deleteMany({ where: { studentId } });
   }
   const bindingIds = [bindingId, reboundBindingId].filter(Boolean);
   if (bindingIds.length > 0) {
-    await prisma.deviceBinding.deleteMany({ where: { id: { in: bindingIds } } });
+    await repo.deviceBinding.deleteMany({ where: { id: { in: bindingIds } } });
   }
   // Any extra rebind rows created by confirmBinding in this test class.
   if (studentId) {
-    await prisma.deviceBinding.deleteMany({ where: { studentId } });
+    await repo.deviceBinding.deleteMany({ where: { studentId } });
   }
-  if (studentId) await prisma.student.deleteMany({ where: { id: studentId } });
+  if (studentId) await repo.student.deleteMany({ where: { id: studentId } });
   if (otherStudentId) {
-    await prisma.student.deleteMany({ where: { id: otherStudentId } });
+    await repo.student.deleteMany({ where: { id: otherStudentId } });
   }
-  if (classId) await prisma.class.deleteMany({ where: { id: classId } });
-  if (otherClassId) await prisma.class.deleteMany({ where: { id: otherClassId } });
-  await prisma.$disconnect();
+  if (classId) await repo.learningClass.deleteMany({ where: { id: classId } });
+  if (otherClassId) await repo.learningClass.deleteMany({ where: { id: otherClassId } });
+  await closeDatabase();
 });
 
 describe("POST /api/teacher/bindings/unbind", () => {
@@ -158,7 +158,7 @@ describe("POST /api/teacher/bindings/unbind", () => {
     expect(res.status).toBe(400);
     expect(await res.text()).toMatch(/lost/i);
 
-    const binding = await prisma.deviceBinding.findUnique({ where: { id: bindingId } });
+    const binding = await repo.deviceBinding.findUnique({ where: { id: bindingId } });
     expect(binding?.status).toBe("ACTIVE");
   });
 
@@ -180,7 +180,7 @@ describe("POST /api/teacher/bindings/unbind", () => {
     expect(data.mode).toBe("SAFE");
     expect(data.historyPreserved).toBe(true);
 
-    const binding = await prisma.deviceBinding.findUnique({ where: { id: bindingId } });
+    const binding = await repo.deviceBinding.findUnique({ where: { id: bindingId } });
     expect(binding?.status).toBe("UNBOUND");
     expect(binding?.unboundAt).not.toBeNull();
 
@@ -198,7 +198,7 @@ describe("POST /api/teacher/bindings/unbind", () => {
     );
     expect(upload.status).toBe(401);
 
-    const kept = await prisma.activityResult.count({ where: { studentId } });
+    const kept = await repo.activityAttempt.count({ where: { studentId } });
     expect(kept).toBe(1);
   });
 
@@ -212,14 +212,14 @@ describe("POST /api/teacher/bindings/unbind", () => {
     });
     expect(rebound.ok).toBe(true);
 
-    const active = await prisma.deviceBinding.findFirst({
+    const active = await repo.deviceBinding.findFirst({
       where: { studentId, status: "ACTIVE" },
     });
     expect(active).not.toBeNull();
     reboundBindingId = active?.id ?? "";
     expect(reboundBindingId).not.toBe(bindingId);
 
-    const kept = await prisma.activityResult.count({ where: { studentId } });
+    const kept = await repo.activityAttempt.count({ where: { studentId } });
     expect(kept).toBe(1);
   });
 
@@ -243,7 +243,7 @@ describe("POST /api/teacher/bindings/unbind", () => {
     );
     expect(noAck.status).toBe(400);
 
-    const active = await prisma.deviceBinding.findFirst({
+    const active = await repo.deviceBinding.findFirst({
       where: { studentId, status: "ACTIVE" },
     });
     expect(active?.id).toBe(reboundBindingId);
@@ -263,12 +263,12 @@ describe("POST /api/teacher/bindings/unbind", () => {
     expect(data.mode).toBe("FORCE");
     expect(data.historyPreserved).toBe(true);
 
-    const binding = await prisma.deviceBinding.findUnique({
+    const binding = await repo.deviceBinding.findUnique({
       where: { id: reboundBindingId },
     });
     expect(binding?.status).toBe("UNBOUND");
 
-    const kept = await prisma.activityResult.count({ where: { studentId } });
+    const kept = await repo.activityAttempt.count({ where: { studentId } });
     expect(kept).toBe(1);
 
     const nothing = await unbindRoute(staffRequest({ studentId, mode: "SAFE" }));

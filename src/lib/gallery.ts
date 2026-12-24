@@ -20,6 +20,7 @@ export type GalleryCategory =
   | "nature"
   | "home"
   | "shapes"
+  | "numbers"
   | "letters"
   | "puzzles";
 
@@ -43,6 +44,7 @@ export const GALLERY_CATEGORIES: ReadonlyArray<{
   { id: "nature", label: "Nature" },
   { id: "home", label: "At home" },
   { id: "shapes", label: "Shapes" },
+  { id: "numbers", label: "Number pictures" },
   { id: "letters", label: "Letters" },
   { id: "puzzles", label: "Puzzle scenes" },
 ];
@@ -136,6 +138,49 @@ export const GALLERY_IMAGES: GalleryImage[] = [
   { id: "letter-d", label: "Letter D", url: "/gallery/letter-d.svg", category: "letters" },
   { id: "letter-e", label: "Letter E", url: "/gallery/letter-e.svg", category: "letters" },
   { id: "letter-f", label: "Letter F", url: "/gallery/letter-f.svg", category: "letters" },
+
+  { id: "letter-g", label: "Letter G", url: "/gallery/letter-g.svg", category: "letters" },
+  { id: "letter-h", label: "Letter H", url: "/gallery/letter-h.svg", category: "letters" },
+  { id: "letter-i", label: "Letter I", url: "/gallery/letter-i.svg", category: "letters" },
+  { id: "letter-j", label: "Letter J", url: "/gallery/letter-j.svg", category: "letters" },
+  { id: "letter-k", label: "Letter K", url: "/gallery/letter-k.svg", category: "letters" },
+  { id: "letter-l", label: "Letter L", url: "/gallery/letter-l.svg", category: "letters" },
+  { id: "letter-m", label: "Letter M", url: "/gallery/letter-m.svg", category: "letters" },
+  { id: "letter-n", label: "Letter N", url: "/gallery/letter-n.svg", category: "letters" },
+  { id: "letter-o", label: "Letter O", url: "/gallery/letter-o.svg", category: "letters" },
+  { id: "letter-p", label: "Letter P", url: "/gallery/letter-p.svg", category: "letters" },
+  { id: "letter-q", label: "Letter Q", url: "/gallery/letter-q.svg", category: "letters" },
+  { id: "letter-r", label: "Letter R", url: "/gallery/letter-r.svg", category: "letters" },
+  { id: "letter-s", label: "Letter S", url: "/gallery/letter-s.svg", category: "letters" },
+  { id: "letter-t", label: "Letter T", url: "/gallery/letter-t.svg", category: "letters" },
+  { id: "letter-u", label: "Letter U", url: "/gallery/letter-u.svg", category: "letters" },
+  { id: "letter-v", label: "Letter V", url: "/gallery/letter-v.svg", category: "letters" },
+  { id: "letter-w", label: "Letter W", url: "/gallery/letter-w.svg", category: "letters" },
+  { id: "letter-x", label: "Letter X", url: "/gallery/letter-x.svg", category: "letters" },
+  { id: "letter-y", label: "Letter Y", url: "/gallery/letter-y.svg", category: "letters" },
+  { id: "letter-z", label: "Letter Z", url: "/gallery/letter-z.svg", category: "letters" },
+  { id: "pattern-1", label: "Pattern 1", url: "/gallery/pattern-1.svg", category: "shapes" },
+  { id: "pattern-2", label: "Pattern 2", url: "/gallery/pattern-2.svg", category: "shapes" },
+  { id: "pattern-3", label: "Pattern 3", url: "/gallery/pattern-3.svg", category: "shapes" },
+  { id: "pattern-4", label: "Pattern 4", url: "/gallery/pattern-4.svg", category: "shapes" },
+  { id: "pattern-5", label: "Pattern 5", url: "/gallery/pattern-5.svg", category: "shapes" },
+  { id: "pattern-6", label: "Pattern 6", url: "/gallery/pattern-6.svg", category: "shapes" },
+  { id: "plus-1-1", label: "1 + 1", url: "/gallery/plus-1-1.svg", category: "numbers" },
+  { id: "plus-1-2", label: "1 + 2", url: "/gallery/plus-1-2.svg", category: "numbers" },
+  { id: "plus-2-2", label: "2 + 2", url: "/gallery/plus-2-2.svg", category: "numbers" },
+  { id: "plus-3-2", label: "3 + 2", url: "/gallery/plus-3-2.svg", category: "numbers" },
+  { id: "plus-4-2", label: "4 + 2", url: "/gallery/plus-4-2.svg", category: "numbers" },
+  { id: "plus-4-3", label: "4 + 3", url: "/gallery/plus-4-3.svg", category: "numbers" },
+  { id: "plus-5-3", label: "5 + 3", url: "/gallery/plus-5-3.svg", category: "numbers" },
+  { id: "plus-5-5", label: "5 + 5", url: "/gallery/plus-5-5.svg", category: "numbers" },
+  { id: "minus-2-1", label: "2 - 1", url: "/gallery/minus-2-1.svg", category: "numbers" },
+  { id: "minus-3-1", label: "3 - 1", url: "/gallery/minus-3-1.svg", category: "numbers" },
+  { id: "minus-4-2", label: "4 - 2", url: "/gallery/minus-4-2.svg", category: "numbers" },
+  { id: "minus-5-2", label: "5 - 2", url: "/gallery/minus-5-2.svg", category: "numbers" },
+  { id: "minus-6-2", label: "6 - 2", url: "/gallery/minus-6-2.svg", category: "numbers" },
+  { id: "minus-7-3", label: "7 - 3", url: "/gallery/minus-7-3.svg", category: "numbers" },
+  { id: "minus-8-2", label: "8 - 2", url: "/gallery/minus-8-2.svg", category: "numbers" },
+  { id: "minus-10-3", label: "10 - 3", url: "/gallery/minus-10-3.svg", category: "numbers" },
 
   // Puzzle scenes
   { id: "puzzle-jungle", label: "Jungle scene", url: "/gallery/puzzle-jungle.jpg", category: "puzzles" },

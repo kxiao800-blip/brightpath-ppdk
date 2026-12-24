@@ -1,14 +1,22 @@
 import "fake-indexeddb/auto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { clearOfflineData } from "@/lib/offline/cache";
-import { listPendingResults, markPendingFailure, queueResult } from "@/lib/offline/queue";
-import { drainPendingResults } from "@/lib/offline/sync";
+import {
+  listPendingResults,
+  markPendingFailure,
+  queueResult,
+  retryAllNow,
+  syncCounts,
+  syncStateOf,
+} from "@/lib/offline/queue";
+import { drainPendingResults, syncPendingResults } from "@/lib/offline/sync";
+import * as session from "@/lib/session/student-session";
 
 /**
  * T7.3/T7.4 client side: queued runs are uploaded with their UUID and the
  * OFFLINE_SYNC label; transient failures stay queued with exponential backoff;
- * an unbound device (401) stops the drain; permanent 4xx rejections are
- * dropped so one bad record cannot block the queue.
+ * an unbound device (401) stops the drain; a refused record is kept as
+ * "Sync Failed" and cannot block the rest.
  */
 
 const UUID_A = "3f1c2d4e-5a6b-4c7d-8e9f-0a1b2c3d4e5f";
@@ -80,7 +88,7 @@ describe("drainPendingResults (T7.3/T7.4)", () => {
     expect(await listPendingResults()).toHaveLength(1);
   });
 
-  it("drops a permanently rejected record and keeps the queue moving", async () => {
+  it("keeps a refused record as Sync Failed while the others go through", async () => {
     await queueOne(UUID_A);
     await queueOne(UUID_B);
     const fetchMock = vi
@@ -90,8 +98,51 @@ describe("drainPendingResults (T7.3/T7.4)", () => {
     vi.stubGlobal("fetch", fetchMock);
 
     const outcome = await drainPendingResults("token");
-    expect(outcome).toMatchObject({ synced: 1, rejected: 1, remaining: 0 });
-    expect(await listPendingResults()).toHaveLength(0);
+    expect(outcome).toMatchObject({ synced: 1, rejected: 1, remaining: 1 });
+    const kept = await listPendingResults();
+    expect(kept).toHaveLength(1);
+    expect(kept[0]).toMatchObject({ rejected: true, correctCount: 3, totalItems: 4 });
+    expect(await syncCounts()).toEqual({ pending: 0, failed: 1 });
+    expect(await syncStateOf(kept[0].id)).toBe("Sync Failed");
+    expect(await syncStateOf(kept[0].id === UUID_A ? UUID_B : UUID_A)).toBe("Synced");
+  });
+
+  it("does not resend a refused record until an adult retries, then clears it", async () => {
+    await queueOne();
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(new Response("{}", { status: 404 }))
+      .mockResolvedValueOnce(okResponse());
+    vi.stubGlobal("fetch", fetchMock);
+
+    await drainPendingResults("token");
+    await drainPendingResults("token");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    await retryAllNow();
+    const outcome = await drainPendingResults("token");
+    expect(outcome).toMatchObject({ synced: 1, remaining: 0 });
+    expect(await syncStateOf(UUID_A)).toBe("Synced");
+  });
+
+  it("moves a run from Pending Sync to Synced after reconnecting", async () => {
+    await queueOne();
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("Failed to fetch")));
+    await drainPendingResults("token");
+    expect(await syncStateOf(UUID_A)).toBe("Pending Sync");
+
+    await retryAllNow();
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(okResponse()));
+    await drainPendingResults("token");
+    expect(await syncStateOf(UUID_A)).toBe("Synced");
+  });
+
+  it("treats 429 as a pause, not as a refusal", async () => {
+    await queueOne();
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("{}", { status: 429 })));
+    const outcome = await drainPendingResults("token");
+    expect(outcome).toMatchObject({ rejected: 0, networkFailed: true, remaining: 1 });
+    expect(await syncStateOf(UUID_A)).toBe("Pending Sync");
   });
 
   it("keeps the run and backs off when the network is unavailable", async () => {
@@ -130,5 +181,53 @@ describe("drainPendingResults (T7.3/T7.4)", () => {
     expect(outcome.synced).toBe(2);
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(outcome.remaining).toBe(0);
+  });
+});
+
+describe("student sync after sign-in", () => {
+  beforeEach(() => {
+    const stored = {
+      token: "first",
+      expiresAt: Date.now() + 300_000,
+      student: { displayName: "Test child", avatar: "cat" },
+    };
+    vi.spyOn(session, "getStoredSession").mockReturnValue(stored);
+    vi.spyOn(session, "resolveAndStoreSession").mockResolvedValue({
+      status: "ok",
+      session: { ...stored, token: "refreshed" },
+    });
+  });
+
+  it("marks only the just-finished run online and keeps the count across a session retry", async () => {
+    await queueOne(UUID_A);
+    await queueOne(UUID_B);
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(okResponse())
+      .mockResolvedValueOnce(new Response(null, { status: 401 }))
+      .mockResolvedValueOnce(okResponse())
+      .mockResolvedValueOnce(Response.json({ items: [], totalStars: 0 }));
+    vi.stubGlobal("fetch", fetchMock);
+    expect(await syncPendingResults(UUID_B)).toEqual({ status: "ok", synced: 2, remaining: 0 });
+    for (const [, init] of fetchMock.mock.calls.slice(0, 3)) {
+      const body = JSON.parse(init.body);
+      expect(body.syncedFrom).toBe(body.resultId === UUID_B ? "ONLINE" : "OFFLINE_SYNC");
+    }
+    expect(fetchMock).toHaveBeenLastCalledWith("/api/student/progress", {
+      headers: { authorization: "Bearer refreshed" },
+    });
+  });
+
+  it("retains work when results still return 401 after the device resolves successfully", async () => {
+    await queueOne();
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(null, { status: 401 })));
+    expect(await syncPendingResults()).toMatchObject({ status: "offline", remaining: 1 });
+    expect(await syncStateOf(UUID_A)).toBe("Pending Sync");
+  });
+
+  it("skips network requests during an idle poll", async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    await syncPendingResults();
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });

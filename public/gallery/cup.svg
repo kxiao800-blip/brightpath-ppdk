@@ -1,9 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" role="img" aria-label="cup">
-  <rect width="128" height="128" rx="24" fill="#FFFDE7"/>
-  <path d="M42 58 h48 v34 a12 12 0 0 1-12 12 h-24 a12 12 0 0 1-12-12Z" fill="#8D6E63"/>
-  <path d="M90 64 h8 a12 12 0 0 1 0 24 h-8 v-8 h8 a4 4 0 0 0 0-8 h-8Z" fill="#8D6E63"/>
-  <path d="M52 48 q-4-8 2-12" stroke="#B0BEC5" stroke-width="3" fill="none" stroke-linecap="round"/>
-  <path d="M64 44 q-4-8 2-12" stroke="#B0BEC5" stroke-width="3" fill="none" stroke-linecap="round"/>
-  <path d="M76 48 q-4-8 2-12" stroke="#B0BEC5" stroke-width="3" fill="none" stroke-linecap="round"/>
-  <path d="M50 66 h32" stroke="#A1887F" stroke-width="3" stroke-linecap="round"/>
-</svg>

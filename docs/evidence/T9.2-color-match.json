@@ -1,0 +1,70 @@
+{
+  "environment": "Windows desktop, isolated headless Chrome, 1024 x 768 touch emulation, local Next.js production build and Oracle Free",
+  "method": "Milliseconds from click capture to the first animation frame after the correct answer border change and to the first OscillatorNode.start call. Samples rounded to 0.1 ms. The first six answers were submitted offline, the next six during an online replay.",
+  "firstTapBeforePreload": {
+    "visual": 332.2,
+    "audio": 327.2
+  },
+  "samples": [
+    {
+      "scenario": "Color Match offline",
+      "visual": 14.1,
+      "audio": 10.3
+    },
+    {
+      "scenario": "Color Match offline",
+      "visual": 13.8,
+      "audio": 0.2
+    },
+    {
+      "scenario": "Color Match offline",
+      "visual": 13.7,
+      "audio": 0.2
+    },
+    {
+      "scenario": "Color Match offline",
+      "visual": 13.8,
+      "audio": 0.1
+    },
+    {
+      "scenario": "Color Match offline",
+      "visual": 14,
+      "audio": 0.2
+    },
+    {
+      "scenario": "Color Match offline",
+      "visual": 14.4,
+      "audio": 0.3
+    },
+    {
+      "scenario": "Color Match online replay",
+      "visual": 14.8,
+      "audio": 0.3
+    },
+    {
+      "scenario": "Color Match online replay",
+      "visual": 13,
+      "audio": 0.2
+    },
+    {
+      "scenario": "Color Match online replay",
+      "visual": 14.2,
+      "audio": 0.2
+    },
+    {
+      "scenario": "Color Match online replay",
+      "visual": 13.6,
+      "audio": 0.2
+    },
+    {
+      "scenario": "Color Match online replay",
+      "visual": 13.8,
+      "audio": 0.2
+    },
+    {
+      "scenario": "Color Match online replay",
+      "visual": 14.5,
+      "audio": 0.2
+    }
+  ]
+}

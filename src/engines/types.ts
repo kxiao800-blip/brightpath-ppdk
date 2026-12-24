@@ -61,9 +61,18 @@ export interface EngineContent {
  */
 export type EngineSession = unknown;
 
+/** A plain colour with a pattern, so colour is never the only cue. */
+export interface EngineSwatch {
+  name: string;
+  hex: string;
+  pattern: "plain" | "dots" | "stripes" | "rings" | "checks" | "waves" | "zigzag" | "stars";
+}
+
 export interface EngineOptionView {
   id: string;
   imageUrl: string | null;
+  /** Drawn instead of a picture when present. */
+  swatch?: EngineSwatch | null;
   label: string | null;
   ariaLabel: string;
   /**
@@ -76,9 +85,9 @@ export interface EngineOptionView {
 /**
  * How the prompt is presented. The player renders each mode with the same
  * generic components: a picture to match (image), a speaker to listen to
- * (listen), or repeated objects to count (count).
+ * (listen), repeated objects to count (count) or a colour (swatch).
  */
-export type EnginePromptMode = "image" | "listen" | "count";
+export type EnginePromptMode = "image" | "listen" | "count" | "swatch";
 
 /** Child-facing view model, rendered by the generic activity player. */
 export type EngineViewKind = "choice-grid" | "puzzle-board";
@@ -99,6 +108,8 @@ export interface EngineView {
   promptMs?: string | null;
   /** Number of objects to show for "count" prompts. */
   promptCount?: number | null;
+  /** Colour to show for "swatch" prompts. */
+  promptSwatch?: EngineSwatch | null;
   progress: { index: number; total: number };
   hintLevel: EngineHintLevel;
   /** Option to blink/reveal when hintLevel >= 2. */

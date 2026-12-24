@@ -1,6 +1,6 @@
-import { prisma } from "@/lib/db";
+import { repo } from "@/lib/repositories";
 import { sha256Hex } from "@/lib/api-helpers";
-import { loginStaff } from "@/lib/services/auth";
+import { verifyStaff } from "@/lib/services/auth";
 import { resolveStudentSession, type ServiceResult } from "@/lib/services/binding";
 import { canAccessStudent, type StaffActor } from "@/lib/services/class-access";
 
@@ -36,20 +36,11 @@ export async function exitStudentDevice(input: {
     return { ok: false, status: 401, error: "This tablet is not bound" };
   }
 
-  const email = input.email?.trim().toLowerCase();
-  if (!email || !input.password) {
+  if (!input.email?.trim() || !input.password) {
     return { ok: false, status: 400, error: "Teacher email and password are required" };
   }
 
-  const login = await loginStaff(email, input.password);
-  if (!login.ok) {
-    return { ok: false, status: 401, error: "Teacher email or password is incorrect" };
-  }
-
-  const staff = await prisma.user.findUnique({
-    where: { email },
-    select: { id: true, role: true },
-  });
+  const staff = await verifyStaff(input.email, input.password);
   if (!staff) {
     return { ok: false, status: 401, error: "Teacher email or password is incorrect" };
   }
@@ -63,7 +54,7 @@ export async function exitStudentDevice(input: {
   }
 
   const unboundAt = new Date();
-  await prisma.deviceBinding.update({
+  await repo.deviceBinding.update({
     where: { id: session.data.bindingId },
     data: { status: "UNBOUND", unboundAt },
   });

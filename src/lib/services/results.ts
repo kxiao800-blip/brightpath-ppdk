@@ -1,6 +1,6 @@
-import { prisma } from "@/lib/db";
+import { isUniqueViolation, lockActiveBinding, repo, totalStarsFor, withTransaction } from "@/lib/repositories";
 import { starsFor } from "@/engines/scoring";
-import { isUniqueViolation, type ServiceResult } from "@/lib/services/binding";
+import type { ServiceResult } from "@/lib/services/binding";
 
 /**
  * Result submission (PRD F5 / §9.1, T7.4 core slice).
@@ -15,9 +15,8 @@ import { isUniqueViolation, type ServiceResult } from "@/lib/services/binding";
  *  - the binding must still be ACTIVE: an unbound device cannot upload
  *    (PRD F9, baseline fix #1)
  *
- * The Neon HTTP driver has no interactive transactions, so the write sequence
- * is find-then-create/update. A single student has at most one active device,
- * so these steps are not concurrently raced in practice.
+ * The attempt and the reward it earns are written in one transaction: a child
+ * never has a finished run without its stars.
  */
 
 export interface SubmitActivityResultInput {
@@ -58,17 +57,12 @@ export async function submitActivityResult(
   bindingId: string,
   input: SubmitActivityResultInput,
 ): Promise<ServiceResult<SubmitActivityResult>> {
-  const binding = await prisma.deviceBinding.findFirst({
-    where: { id: bindingId, studentId, status: "ACTIVE" },
-  });
-  if (!binding) {
-    return { ok: false, status: 401, error: "This device is no longer bound" };
-  }
-
-  if (!input.resultId || !UUID_PATTERN.test(input.resultId)) {
+  if (typeof input.resultId !== "string" || !UUID_PATTERN.test(input.resultId)) {
     return invalid("resultId must be a UUID");
   }
-  if (!input.assignmentId) return invalid("assignmentId is required");
+  if (typeof input.assignmentId !== "string" || !input.assignmentId) {
+    return invalid("assignmentId is required");
+  }
 
   const { activityRevision, correctCount, totalItems, durationMs } = input;
   if (!Number.isInteger(activityRevision) || (activityRevision as number) < 1) {
@@ -97,7 +91,7 @@ export async function submitActivityResult(
     return invalid("completedAt cannot be in the future");
   }
 
-  const syncedFrom = (input.syncedFrom ?? "ONLINE") as string;
+  const syncedFrom = input.syncedFrom ?? "ONLINE";
   if (syncedFrom !== "ONLINE" && syncedFrom !== "OFFLINE_SYNC") {
     return invalid("syncedFrom must be ONLINE or OFFLINE_SYNC");
   }
@@ -105,87 +99,76 @@ export async function submitActivityResult(
   const resultId = input.resultId;
   const assignmentId = input.assignmentId;
 
-  // Idempotency: the same UUID is the same completion, never a second row.
-  const existing = await prisma.activityResult.findUnique({ where: { id: resultId } });
-  if (existing) {
-    if (existing.studentId !== studentId) {
-      return { ok: false, status: 409, error: "Result id already used" };
-    }
-    return { ok: true, data: await summarize(existing.assignmentId, existing.id, true) };
-  }
-
-  const assignment = await prisma.assignment.findFirst({
-    where: { id: assignmentId, studentId },
-  });
-  if (!assignment) {
-    return { ok: false, status: 404, error: "Assignment not found" };
-  }
-
   const stars = starsFor(correctCount as number, totalItems as number);
 
-  let created;
   try {
-    created = await prisma.activityResult.create({
-      data: {
-        id: resultId,
-        assignmentId,
-        studentId,
-        activityRevision: activityRevision as number,
-        correctCount: correctCount as number,
-        totalItems: totalItems as number,
-        durationMs: durationMs as number,
-        completedAt,
-        syncedFrom: syncedFrom as "ONLINE" | "OFFLINE_SYNC",
-      },
+    return await withTransaction<ServiceResult<SubmitActivityResult>>(async () => {
+      // Every child has one active binding. Lock it before checking the best
+      // so two tabs cannot both create a first reward or lower a newer best.
+      if (!(await lockActiveBinding(studentId, bindingId))) {
+        return { ok: false, status: 401, error: "This device is no longer bound" };
+      }
+      const assignment = await repo.assignment.findFirst({
+        where: { id: assignmentId, studentId },
+      });
+      if (!assignment) {
+        return { ok: false, status: 404, error: "Assignment not found" };
+      }
+      await repo.activityAttempt.create({
+        data: {
+          id: resultId,
+          assignmentId,
+          studentId,
+          activityRevision: activityRevision as number,
+          correctCount: correctCount as number,
+          totalItems: totalItems as number,
+          durationMs: durationMs as number,
+          completedAt,
+          syncedFrom,
+        },
+      });
+      const best = await repo.studentReward.findUnique({ where: { assignmentId } });
+      if (!best) {
+        await repo.studentReward.create({
+          data: { assignmentId, studentId, bestStars: stars, achievedAt: completedAt, resultId },
+        });
+      } else if (stars > best.bestStars) {
+        await repo.studentReward.update({
+          where: { assignmentId },
+          data: { bestStars: stars, achievedAt: completedAt, resultId },
+        });
+      }
+      const totalStars = await totalStarsFor(studentId);
+      return {
+        ok: true,
+        data: {
+          resultId,
+          stars,
+          bestStars: Math.max(best?.bestStars ?? 0, stars),
+          totalStars,
+          duplicate: false,
+        },
+      };
     });
   } catch (error) {
-    if (isUniqueViolation(error)) {
-      // Concurrent duplicate submission: the row exists, report it as such.
-      return { ok: true, data: await summarize(assignmentId, resultId, true) };
+    if (!isUniqueViolation(error)) throw error;
+    // A different constraint failure is not proof of a successful upload.
+    const existing = await repo.activityAttempt.findUnique({ where: { id: resultId } });
+    if (!existing) throw error;
+    if (existing.studentId !== studentId || existing.assignmentId !== assignmentId) {
+      return { ok: false, status: 409, error: "Result id already used" };
     }
-    throw error;
-  }
-
-  const best = await prisma.assignmentBest.findUnique({ where: { assignmentId } });
-  if (!best) {
-    await prisma.assignmentBest.create({
+    const best = await repo.studentReward.findUniqueOrThrow({ where: { assignmentId } });
+    const totalStars = await totalStarsFor(studentId);
+    return {
+      ok: true,
       data: {
-        assignmentId,
-        studentId,
-        bestStars: stars,
-        achievedAt: completedAt,
-        resultId: created.id,
+        resultId,
+        stars: starsFor(existing.correctCount, existing.totalItems),
+        bestStars: best.bestStars,
+        totalStars,
+        duplicate: true,
       },
-    });
-  } else if (stars > best.bestStars) {
-    await prisma.assignmentBest.update({
-      where: { assignmentId },
-      data: { bestStars: stars, achievedAt: completedAt, resultId: created.id },
-    });
+    };
   }
-
-  return { ok: true, data: await summarize(assignmentId, created.id, false) };
-}
-
-/** Authoritative numbers for a stored result, read fresh in every response. */
-async function summarize(
-  assignmentId: string,
-  resultId: string,
-  duplicate: boolean,
-): Promise<SubmitActivityResult> {
-  const result = await prisma.activityResult.findUnique({ where: { id: resultId } });
-  const best = await prisma.assignmentBest.findUnique({ where: { assignmentId } });
-  const total = await prisma.assignmentBest.aggregate({
-    where: { studentId: result?.studentId },
-    _sum: { bestStars: true },
-  });
-
-  const stars = result ? starsFor(result.correctCount, result.totalItems) : 1;
-  return {
-    resultId,
-    stars,
-    bestStars: best?.bestStars ?? stars,
-    totalStars: total._sum.bestStars ?? 0,
-    duplicate,
-  };
 }

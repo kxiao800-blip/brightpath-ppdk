@@ -11,7 +11,7 @@ const storage = vi.hoisted(() => ({ put: vi.fn(), head: vi.fn() }));
 vi.mock("@vercel/blob", () => ({
   ...storage, BlobNotFoundError: class BlobNotFoundError extends Error {},
 }));
-vi.mock("@/lib/db", () => ({ prisma: {} }));
+vi.mock("@/lib/db", () => ({}));
 const filename = "239ff902-ed53-44a9-bad9-5d1b20d24c6c.png";
 const mediaUrl = `/media/${filename}`;
 const png = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 0]);

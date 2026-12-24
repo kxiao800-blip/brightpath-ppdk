@@ -1,5 +1,6 @@
 "use client";
 
+import type { TeacherAccount } from "@/lib/services/teachers";
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
@@ -7,21 +8,15 @@ import {
   getStaffSession,
   type StaffSession,
 } from "@/lib/staff-session";
+import { Icon } from "@/app/components/icons";
 import PhotoPicker from "@/app/components/photo-picker";
+import StaffLoading from "@/app/components/staff-loading";
 
 /**
  * Teacher account management (T2.4, PRD F11) — admin only page. Staff can
  * create teacher accounts, reset passwords and set each person's portrait
  * photo; a reset invalidates the old password immediately.
  */
-
-interface TeacherAccount {
-  id: string;
-  name: string;
-  email: string;
-  photoUrl: string | null;
-  role: "teacher" | "admin";
-}
 
 export default function TeachersPage() {
   const router = useRouter();
@@ -30,8 +25,11 @@ export default function TeachersPage() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [adding, setAdding] = useState(false);
   const [newName, setNewName] = useState("");
   const [newEmail, setNewEmail] = useState("");
+  const [newStaffId, setNewStaffId] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [newPhoto, setNewPhoto] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -42,6 +40,7 @@ export default function TeachersPage() {
   const [editId, setEditId] = useState<string | null>(null);
   const [editName, setEditName] = useState("");
   const [editEmail, setEditEmail] = useState("");
+  const [editStaffId, setEditStaffId] = useState("");
 
   useEffect(() => {
     const session = getStaffSession();
@@ -57,30 +56,39 @@ export default function TeachersPage() {
   }, [router]);
 
   const load = useCallback(
-    async (token: string) => {
-      const res = await fetch("/api/teacher/teachers", {
-        headers: { authorization: `Bearer ${token}` },
-      });
-      if (res.status === 401) {
-        clearStaffSession();
-        router.replace("/teacher/login");
-        return;
+    async (token: string, signal?: AbortSignal) => {
+      setLoadFailed(false);
+      try {
+        const res = await fetch("/api/teacher/teachers", {
+          headers: { authorization: `Bearer ${token}` },
+          signal,
+        });
+        if (res.status === 401) {
+          clearStaffSession();
+          router.replace("/teacher/login?next=/teacher/teachers");
+          return;
+        }
+        if (!res.ok) {
+          setLoadFailed(true);
+          return;
+        }
+        setAccounts((await res.json()) as TeacherAccount[]);
+      } catch {
+        if (!signal?.aborted) setLoadFailed(true);
       }
-      if (!res.ok) {
-        setError("Could not load accounts. Please retry.");
-        return;
-      }
-      setAccounts((await res.json()) as TeacherAccount[]);
     },
     [router],
   );
 
   useEffect(() => {
-    if (staff) void load(staff.token);
+    if (!staff) return;
+    const controller = new AbortController();
+    void load(staff.token, controller.signal);
+    return () => controller.abort();
   }, [staff, load]);
 
   async function createTeacher() {
-    if (!staff) return;
+    if (!staff || busy) return;
     setError(null);
     setNotice(null);
     setBusy(true);
@@ -94,6 +102,7 @@ export default function TeachersPage() {
         body: JSON.stringify({
           name: newName,
           email: newEmail,
+          staffId: newStaffId.trim() || null,
           password: newPassword,
           photoUrl: newPhoto,
         }),
@@ -106,8 +115,10 @@ export default function TeachersPage() {
       setNotice(`Account created for ${data.name}. They can sign in now.`);
       setNewName("");
       setNewEmail("");
+      setNewStaffId("");
       setNewPassword("");
       setNewPhoto(null);
+      setAdding(false);
       await load(staff.token);
     } catch {
       setError("Cannot reach the server. Check the internet connection.");
@@ -116,36 +127,7 @@ export default function TeachersPage() {
     }
   }
 
-  async function resetPassword(account: TeacherAccount) {
-    if (!staff || !resetPasswordValue) return;
-    setError(null);
-    setNotice(null);
-    setBusy(true);
-    try {
-      const res = await fetch(`/api/teacher/teachers/${account.id}`, {
-        method: "PATCH",
-        headers: {
-          "content-type": "application/json",
-          authorization: `Bearer ${staff.token}`,
-        },
-        body: JSON.stringify({ newPassword: resetPasswordValue }),
-      });
-      const data = (await res.json()) as { error?: string };
-      if (!res.ok) {
-        setError(data.error ?? "Could not reset the password");
-        return;
-      }
-      setNotice(`Password reset for ${account.name}. The old password no longer works.`);
-      setResetId(null);
-      setResetPasswordValue("");
-    } catch {
-      setError("Cannot reach the server. Check the internet connection.");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function savePhoto(account: TeacherAccount, photoUrl: string | null) {
+  async function updateAccount(account: TeacherAccount, changes: Partial<Pick<TeacherAccount, "name" | "email" | "staffId" | "photoUrl">> | { newPassword: string }) {
     if (!staff) return;
     setError(null);
     setNotice(null);
@@ -157,58 +139,46 @@ export default function TeachersPage() {
           "content-type": "application/json",
           authorization: `Bearer ${staff.token}`,
         },
-        body: JSON.stringify({ photoUrl }),
+        body: JSON.stringify(changes),
       });
-      const data = (await res.json()) as { error?: string };
+      const data = (await res.json()) as Partial<TeacherAccount> & { error?: string };
       if (!res.ok) {
-        setError(data.error ?? "Could not save the photo");
+        setError(data.error ?? "Could not update the account");
         return;
       }
       setAccounts((previous) =>
-        previous?.map((item) =>
-          item.id === account.id ? { ...item, photoUrl } : item,
-        ) ?? previous,
+        previous?.map((item) => item.id === account.id ? { ...item, ...data } : item) ?? previous,
       );
-      setNotice(photoUrl ? `Photo saved for ${account.name}.` : `Photo removed for ${account.name}.`);
+      return data;
     } catch {
       setError("Cannot reach the server. Check the internet connection.");
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function resetPassword(account: TeacherAccount) {
+    if (!resetPasswordValue || !await updateAccount(account, { newPassword: resetPasswordValue })) return;
+    setNotice(`Password reset for ${account.name}. The old password no longer works.`);
+    setResetId(null);
+    setResetPasswordValue("");
+  }
+
+  async function savePhoto(account: TeacherAccount, photoUrl: string | null) {
+    if (await updateAccount(account, { photoUrl })) {
+      setNotice(photoUrl ? `Photo saved for ${account.name}.` : `Photo removed for ${account.name}.`);
     }
   }
 
   async function saveInfo(account: TeacherAccount) {
-    if (!staff) return;
-    setError(null);
-    setNotice(null);
-    setBusy(true);
-    try {
-      const res = await fetch(`/api/teacher/teachers/${account.id}`, {
-        method: "PATCH",
-        headers: {
-          "content-type": "application/json",
-          authorization: `Bearer ${staff.token}`,
-        },
-        body: JSON.stringify({ name: editName, email: editEmail }),
-      });
-      const data = (await res.json()) as TeacherAccount & { error?: string };
-      if (!res.ok) {
-        setError(data.error ?? "Could not save the details");
-        return;
-      }
-      setAccounts((previous) =>
-        previous?.map((item) =>
-          item.id === account.id
-            ? { ...item, name: data.name, email: data.email }
-            : item,
-        ) ?? previous,
-      );
+    const data = await updateAccount(account, {
+      name: editName,
+      email: editEmail,
+      staffId: editStaffId.trim() || null,
+    });
+    if (data) {
       setEditId(null);
       setNotice(`Details updated for ${data.name}.`);
-    } catch {
-      setError("Cannot reach the server. Check the internet connection.");
-    } finally {
-      setBusy(false);
     }
   }
 
@@ -222,83 +192,138 @@ export default function TeachersPage() {
   }
 
   if (!staff) {
-    return (
-      <section className="mx-auto max-w-2xl rounded-3xl bg-white p-8 text-center shadow">
-        <p className="text-lg font-semibold text-slate-700">Loading…</p>
-      </section>
-    );
+    return <StaffLoading />;
   }
 
   return (
-    <section className="mx-auto flex max-w-2xl flex-col gap-6">
-      <h1 className="text-2xl font-bold text-slate-800">Teacher accounts</h1>
-
-      <div className="flex flex-col gap-3 rounded-3xl bg-white p-6 shadow">
-        <h2 className="text-lg font-bold text-slate-700">Add a teacher</h2>
-        <input
-          type="text"
-          value={newName}
-          onChange={(e) => setNewName(e.target.value)}
-          placeholder="Full name"
-          maxLength={60}
-          className="rounded-xl border-2 border-slate-300 px-4 py-3 text-lg focus:border-sky-500 focus:outline-none"
-        />
-        <input
-          type="email"
-          value={newEmail}
-          onChange={(e) => setNewEmail(e.target.value)}
-          placeholder="Email"
-          autoComplete="off"
-          className="rounded-xl border-2 border-slate-300 px-4 py-3 text-lg focus:border-sky-500 focus:outline-none"
-        />
-        <input
-          type="password"
-          value={newPassword}
-          onChange={(e) => setNewPassword(e.target.value)}
-          placeholder="Temporary password (min 8 characters)"
-          autoComplete="new-password"
-          className="rounded-xl border-2 border-slate-300 px-4 py-3 text-lg focus:border-sky-500 focus:outline-none"
-        />
-        <PhotoPicker
-          token={staff.token}
-          value={newPhoto}
-          onChange={setNewPhoto}
-          onBusyChange={setBusy}
-          label="Teacher photo (optional)"
-        />
+    <section className="flex flex-col gap-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-3xl font-bold">Teacher accounts</h1>
         <button
           type="button"
-          disabled={busy || !newName.trim() || !newEmail.trim() || newPassword.length < 8}
-          onClick={createTeacher}
-          className="min-h-14 rounded-xl bg-sky-700 text-lg font-bold text-white transition active:scale-95 disabled:opacity-40"
+          className={adding ? "bp-btn" : "bp-btn bp-btn-primary"}
+          aria-expanded={adding}
+          aria-controls="new-teacher"
+          disabled={busy}
+          onClick={() => {
+            setAdding(!adding);
+            setNewPassword("");
+            setNotice(null);
+            setError(null);
+          }}
         >
-          {busy ? "Saving…" : "Create account"}
+          <Icon name={adding ? "close" : "plus"} className="h-5 w-5" />
+          {adding ? "Cancel" : "Add a teacher"}
         </button>
       </div>
 
+      {adding && (
+        <form
+          id="new-teacher"
+          aria-label="Add a teacher"
+          className="bp-panel bp-rise flex flex-col gap-5 p-5"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void createTeacher();
+          }}
+        >
+          <div className="grid gap-4 sm:grid-cols-2">
+            <label>
+              <span className="bp-label">Full name</span>
+              <input
+                type="text"
+                value={newName}
+                onChange={(e) => setNewName(e.target.value)}
+                maxLength={60}
+                required
+                className="bp-field"
+              />
+            </label>
+            <label>
+              <span className="bp-label">Email</span>
+              <input
+                type="email"
+                value={newEmail}
+                onChange={(e) => setNewEmail(e.target.value)}
+                autoComplete="off"
+                required
+                className="bp-field"
+              />
+            </label>
+            <label>
+              <span className="bp-label">Staff ID (optional)</span>
+              <input
+                type="text"
+                value={newStaffId}
+                onChange={(e) => setNewStaffId(e.target.value.toUpperCase())}
+                maxLength={20}
+                autoComplete="off"
+                placeholder="For example, TCH003"
+                className="bp-field"
+              />
+            </label>
+            <label>
+              <span className="bp-label">Temporary password</span>
+              <input
+                type="password"
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                minLength={8}
+                autoComplete="new-password"
+                placeholder="At least 8 characters"
+                required
+                className="bp-field"
+              />
+            </label>
+          </div>
+          <PhotoPicker
+            token={staff.token}
+            value={newPhoto}
+            onChange={setNewPhoto}
+            onBusyChange={setBusy}
+            label="Teacher photo (optional)"
+          />
+          <button
+            type="submit"
+            disabled={busy || !newName.trim() || !newEmail.trim() || newPassword.length < 8}
+            className="bp-btn bp-btn-primary sm:self-end"
+          >
+            {busy ? "Saving..." : "Create account"}
+          </button>
+        </form>
+      )}
+
       {error && (
-        <p role="alert" className="rounded-xl bg-rose-100 px-4 py-3 text-rose-700">
+        <p role="alert" className="bp-note bp-note-error">
           {error}
         </p>
       )}
       {notice && (
-        <p role="status" className="rounded-xl bg-emerald-100 px-4 py-3 text-emerald-700">
+        <p role="status" className="bp-note bp-note-ok">
           {notice}
         </p>
       )}
 
+      {loadFailed && (
+        <div role="alert" className="bp-note bp-note-error flex flex-wrap items-center justify-between gap-3">
+          Could not load accounts. Check your connection.
+          <button type="button" className="bp-btn" onClick={() => void load(staff.token)}>
+            Try again
+          </button>
+        </div>
+      )}
       {accounts === null ? (
-        <p className="text-slate-600">Loading accounts…</p>
+        !loadFailed && <p role="status" className="text-soft">Loading accounts...</p>
       ) : (
         <ul className="flex flex-col gap-3">
           {accounts.map((account) => (
             <li
               key={account.id}
-              className="rounded-3xl bg-white p-5 shadow"
+              className="bp-panel p-5"
             >
-              <div className="flex items-center justify-between gap-3">
+              <div className="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
                 <div className="flex min-w-0 items-center gap-3">
-                  <span className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-full bg-sky-100 text-sm font-extrabold text-sky-800">
+                  <span className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-full bg-lake-wash text-sm font-extrabold text-lake">
                     {account.photoUrl ? (
                       // eslint-disable-next-line @next/next/no-img-element
                       <img src={account.photoUrl} alt="" className="h-full w-full object-cover" />
@@ -307,18 +332,21 @@ export default function TeachersPage() {
                     )}
                   </span>
                   <div className="min-w-0">
-                    <p className="truncate text-lg font-bold text-slate-800">
+                    <p className="[overflow-wrap:anywhere] text-lg font-bold text-ink">
                       {account.name}
                       {account.role === "admin" && (
-                        <span className="ml-2 rounded-lg bg-sky-100 px-2 py-0.5 text-xs font-bold text-sky-700">
+                        <span className="ml-2 rounded-lg bg-lake-wash px-2 py-0.5 text-sm font-bold text-lake">
                           admin
                         </span>
                       )}
                     </p>
-                    <p className="truncate text-sm text-slate-500">{account.email}</p>
+                    <p className="flex flex-wrap gap-x-3 text-sm text-soft">
+                      <span className="[overflow-wrap:anywhere]">{account.email}</span>
+                      {account.staffId && <span className="[overflow-wrap:anywhere]">ID {account.staffId}</span>}
+                    </p>
                   </div>
                 </div>
-                <div className="flex flex-wrap justify-end gap-2">
+                <div className="bp-account-tools flex shrink-0 flex-wrap gap-2 xl:justify-end">
                   <button
                     type="button"
                     onClick={() => {
@@ -329,12 +357,13 @@ export default function TeachersPage() {
                       setEditId(account.id);
                       setEditName(account.name);
                       setEditEmail(account.email);
+                      setEditStaffId(account.staffId ?? "");
                       setPhotoId(null);
                       setResetId(null);
                     }}
-                    className="min-h-12 rounded-xl bg-slate-200 px-4 text-sm font-bold text-slate-700 transition active:scale-95"
+                    className="bp-btn"
                   >
-                    Edit details
+                    Edit
                   </button>
                   <button
                     type="button"
@@ -343,7 +372,7 @@ export default function TeachersPage() {
                       setResetId(null);
                       setEditId(null);
                     }}
-                    className="min-h-12 rounded-xl bg-sky-100 px-4 text-sm font-bold text-sky-800 transition active:scale-95"
+                    className="bp-btn"
                   >
                     {account.photoUrl ? "Change photo" : "Add photo"}
                   </button>
@@ -355,42 +384,54 @@ export default function TeachersPage() {
                       setPhotoId(null);
                       setEditId(null);
                     }}
-                    className="min-h-12 rounded-xl bg-slate-200 px-4 text-sm font-bold text-slate-700 transition active:scale-95"
+                    className="bp-btn"
                   >
                     Reset password
                   </button>
                 </div>
               </div>
               {editId === account.id && (
-                <div className="mt-4 flex flex-col gap-2 rounded-2xl bg-slate-50 p-4">
+                <div className="mt-4 flex flex-col gap-2 rounded-2xl bg-mist p-4">
                   <input
                     type="text"
                     value={editName}
                     onChange={(e) => setEditName(e.target.value)}
                     placeholder="Full name"
+                    aria-label="Full name"
                     maxLength={60}
-                    className="rounded-xl border-2 border-slate-300 px-4 py-2 text-lg focus:border-sky-500 focus:outline-none"
+                    className="bp-field"
                   />
                   <input
                     type="email"
                     value={editEmail}
                     onChange={(e) => setEditEmail(e.target.value)}
                     placeholder="Email (used to sign in)"
+                    aria-label="Email"
                     autoComplete="off"
-                    className="rounded-xl border-2 border-slate-300 px-4 py-2 text-lg focus:border-sky-500 focus:outline-none"
+                    className="bp-field"
+                  />
+                  <input
+                    type="text"
+                    value={editStaffId}
+                    onChange={(e) => setEditStaffId(e.target.value.toUpperCase())}
+                    placeholder="Staff ID, for example TCH003 (optional)"
+                    aria-label="Staff ID"
+                    maxLength={20}
+                    autoComplete="off"
+                    className="bp-field"
                   />
                   <button
                     type="button"
                     disabled={busy || !editName.trim() || !editEmail.trim()}
                     onClick={() => saveInfo(account)}
-                    className="min-h-12 rounded-xl bg-sky-700 px-5 font-bold text-white transition active:scale-95 disabled:opacity-40"
+                    className="bp-btn bp-btn-primary"
                   >
                     Save details
                   </button>
                 </div>
               )}
               {photoId === account.id && (
-                <div className="mt-4 rounded-2xl bg-slate-50 p-4">
+                <div className="mt-4 rounded-2xl bg-mist p-4">
                   <PhotoPicker
                     token={staff.token}
                     value={account.photoUrl}
@@ -407,14 +448,15 @@ export default function TeachersPage() {
                     value={resetPasswordValue}
                     onChange={(e) => setResetPasswordValue(e.target.value)}
                     placeholder="New password (min 8 characters)"
+                    aria-label="New password"
                     autoComplete="new-password"
-                    className="flex-1 rounded-xl border-2 border-slate-300 px-4 py-2 text-lg focus:border-sky-500 focus:outline-none"
+                    className="bp-field flex-1"
                   />
                   <button
                     type="button"
                     disabled={busy || resetPasswordValue.length < 8}
                     onClick={() => resetPassword(account)}
-                    className="min-h-12 rounded-xl bg-sky-700 px-5 font-bold text-white transition active:scale-95 disabled:opacity-40"
+                    className="bp-btn bp-btn-primary"
                   >
                     Save new password
                   </button>

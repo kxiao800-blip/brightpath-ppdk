@@ -1,5 +1,8 @@
 "use client";
 
+import type { ContentLibraryItem } from "@/lib/services/assignments";
+import { useLibraryFilter } from "@/app/components/library-filter";
+
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
@@ -7,7 +10,11 @@ import {
   getStaffSession,
   type StaffSession,
 } from "@/lib/staff-session";
-import { avatarEmoji } from "@/lib/avatar";
+import AvatarPhoto from "@/app/components/avatar-photo";
+import ActivityPicture from "@/app/components/activity-picture";
+import { areaOf, CategoryTag } from "@/app/components/category";
+import { ENGINE_LABELS } from "@/lib/engine-labels";
+import StaffLoading from "@/app/components/staff-loading";
 
 /**
  * Assign activities (T8.1, PRD F7): pick from the shared library (preset or
@@ -15,18 +22,6 @@ import { avatarEmoji } from "@/lib/avatar";
  * Re-assigning the same activity to the same child is idempotent and only
  * updates the difficulty, so stars never double count.
  */
-
-interface ContentLibraryItem {
-  id: string;
-  titleEn: string;
-  titleMs: string | null;
-  engineType: string;
-  source: string;
-  revision: number;
-  questionCount: number;
-  coverImageUrl: string | null;
-  assignedCount: number;
-}
 
 interface ClassRow {
   id: string;
@@ -42,13 +37,6 @@ interface StudentRow {
   bound: boolean;
 }
 
-const ENGINE_LABELS: Record<string, string> = {
-  PAIRING: "Picture and word",
-  LISTEN_PICK: "Listen and pick",
-  COUNTING: "Count and pick",
-  PUZZLE: "Puzzle",
-};
-
 export default function AssignPage() {
   const [staff, setStaff] = useState<StaffSession | null>(null);
   const [classes, setClasses] = useState<ClassRow[]>([]);
@@ -57,6 +45,7 @@ export default function AssignPage() {
   const [students, setStudents] = useState<StudentRow[]>([]);
   const [selectedStudentIds, setSelectedStudentIds] = useState<string[]>([]);
   const [activityId, setActivityId] = useState("");
+  const { controls, matches } = useLibraryFilter(library, () => setActivityId(""));
   const [difficulty, setDifficulty] = useState<"EASY" | "NORMAL">("NORMAL");
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -166,7 +155,7 @@ export default function AssignPage() {
       const created = data.assignedCount ?? 0;
       const updated = data.updatedCount ?? 0;
       setMessage(
-        `Assigned “${selectedActivity?.titleEn ?? "activity"}” — ${created} new, ${updated} difficulty update${updated === 1 ? "" : "s"}.`,
+        `Assigned “${selectedActivity?.titleEn ?? "activity"}”: ${created} new, ${updated} difficulty update${updated === 1 ? "" : "s"}.`,
       );
       setSelectedStudentIds([]);
       await loadLibrary(staff.token);
@@ -178,49 +167,45 @@ export default function AssignPage() {
   }
 
   if (!staff) {
-    return (
-      <section className="mx-auto max-w-2xl rounded-3xl bg-white p-8 text-center shadow">
-        <p className="text-lg font-semibold text-slate-700">Loading…</p>
-      </section>
-    );
+    return <StaffLoading />;
   }
 
   return (
-    <section className="mx-auto flex max-w-5xl flex-col gap-6">
+    <section className="flex flex-col gap-6">
       <div>
-        <h1 className="text-2xl font-bold text-slate-800">Assign activities</h1>
-        <p className="text-sm text-slate-600">
-          Children see new cards the next time their tablet is online — or right
-          after an offline tablet syncs.
+        <h1 className="text-3xl font-bold">Assign activities</h1>
+        <p className="mt-1 text-soft">
+          Children see new cards the next time their tablet is online.
         </p>
       </div>
 
       {error && (
-        <p role="alert" className="rounded-xl bg-rose-100 px-4 py-3 text-rose-700">
+        <p role="alert" className="bp-note bp-note-error">
           {error}
         </p>
       )}
       {message && (
-        <p role="status" className="rounded-xl bg-emerald-100 px-4 py-3 text-emerald-800">
+        <p role="status" className="bp-note bp-note-ok">
           {message}
         </p>
       )}
 
-      <div className="flex flex-col gap-4 rounded-3xl bg-white p-6 shadow">
+      <div className="flex flex-col gap-4 bp-panel p-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-lg font-bold text-slate-700">1 · Pick an activity</h2>
+          <h2 className="text-xl font-semibold">1. Pick an activity</h2>
           <Link
             href="/teacher/content"
-            className="text-sm font-semibold text-sky-700 hover:underline"
+            className="text-sm font-semibold text-lake hover:underline"
           >
-            Create your own →
+            Create your own
           </Link>
         </div>
+        {controls}
         {library.length === 0 ? (
-          <p className="text-slate-600">No activities yet.</p>
+          <p className="text-soft">No activities yet.</p>
         ) : (
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {library.map((item) => {
+          <div className="bp-choice-grid grid gap-3">
+            {matches.map((item) => {
               const active = item.id === activityId;
               return (
                 <button
@@ -230,33 +215,21 @@ export default function AssignPage() {
                   aria-pressed={active}
                   className={`flex items-center gap-3 rounded-2xl border-2 p-4 text-left transition ${
                     active
-                      ? "border-sky-600 bg-sky-50"
-                      : "border-slate-200 bg-slate-50 hover:border-sky-300"
+                      ? "border-lake bg-lake-wash"
+                      : "border-line bg-white hover:border-lake"
                   }`}
                 >
-                  {item.coverImageUrl ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img
-                      src={item.coverImageUrl}
-                      alt=""
-                      className="h-14 w-14 rounded-xl bg-white object-contain p-1"
-                    />
-                  ) : (
-                    <span className="flex h-14 w-14 items-center justify-center rounded-xl bg-white text-2xl">
-                      🎧
-                    </span>
-                  )}
+                  <ActivityPicture src={item.coverImageUrl} engineType={item.engineType} area={areaOf(item)} className="h-16 w-16 !rounded-xl" />
                   <span className="min-w-0">
-                    <span className="block truncate font-bold text-slate-800">
+                    <span className="block break-words font-bold text-ink">
                       {item.titleEn}
                     </span>
-                    <span className="block truncate text-xs text-slate-500">
-                      {ENGINE_LABELS[item.engineType] ?? item.engineType} ·{" "}
-                      {item.questionCount} questions · v{item.revision}
+                    <span className="block text-sm text-soft">
+                      {ENGINE_LABELS[item.engineType] ?? item.engineType}, {item.questionCount}{" "}
+                      questions
                     </span>
-                    <span className="block text-xs text-slate-400">
-                      {item.source === "PRESET" ? "Preset" : "Created by teachers"} ·{" "}
-                      {item.assignedCount} assigned
+                    <span className="mt-1.5 block">
+                      <CategoryTag area={areaOf(item)} />
                     </span>
                   </span>
                 </button>
@@ -265,35 +238,34 @@ export default function AssignPage() {
           </div>
         )}
 
+      </div>
+
+      <div className="bp-panel flex flex-col gap-4 p-6">
+        <h2 className="text-xl font-semibold">2. Choose how hard it is</h2>
         <div className="flex flex-wrap items-center gap-3">
-          <span className="text-sm font-bold text-slate-700">Difficulty</span>
           {(["EASY", "NORMAL"] as const).map((level) => (
             <button
               key={level}
               type="button"
               onClick={() => setDifficulty(level)}
               aria-pressed={difficulty === level}
-              className={`min-h-12 rounded-xl px-5 text-sm font-bold transition ${
-                difficulty === level
-                  ? "bg-sky-700 text-white"
-                  : "bg-slate-200 text-slate-700"
-              }`}
+              className={`bp-btn ${difficulty === level ? "bp-btn-primary" : ""}`}
             >
-              {level === "EASY" ? "Easy · 2 choices" : "Normal · 3 choices"}
+              {level === "EASY" ? "Easy: 2 answers" : "Normal: 3 answers"}
             </button>
           ))}
         </div>
       </div>
 
-      <div className="flex flex-col gap-4 rounded-3xl bg-white p-6 shadow">
+      <div className="flex flex-col gap-4 bp-panel p-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-lg font-bold text-slate-700">2 · Choose students</h2>
-          <label className="flex items-center gap-2 text-sm font-semibold text-slate-700">
+          <h2 className="text-xl font-semibold">3. Choose children</h2>
+          <label className="flex min-w-0 max-w-full items-center gap-2 text-[0.9375rem] font-semibold">
             Class
             <select
               value={classId}
               onChange={(event) => setClassId(event.target.value)}
-              className="min-h-12 rounded-xl border-2 border-slate-300 px-3 text-sm"
+              className="bp-field"
             >
               {classes.map((klass) => (
                 <option key={klass.id} value={klass.id}>
@@ -305,7 +277,7 @@ export default function AssignPage() {
         </div>
 
         {students.length === 0 ? (
-          <p className="text-slate-600">This class has no students yet.</p>
+          <p className="text-soft">This class has no children yet.</p>
         ) : (
           <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
             {students.map((student) => {
@@ -315,29 +287,24 @@ export default function AssignPage() {
                   key={student.id}
                   className={`flex min-h-16 cursor-pointer items-center gap-3 rounded-2xl border-2 px-4 py-2 transition ${
                     checked
-                      ? "border-sky-600 bg-sky-50"
-                      : "border-slate-200 bg-slate-50 hover:border-sky-300"
+                      ? "border-lake bg-lake-wash"
+                      : "border-line bg-white hover:border-lake"
                   }`}
                 >
                   <input
                     type="checkbox"
                     checked={checked}
                     onChange={() => toggleStudent(student.id)}
-                    className="h-6 w-6 accent-sky-700"
+                    className="h-6 w-6 accent-lake"
                   />
-                  <span className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-amber-50 text-2xl ring-2 ring-amber-200">
-                    {student.photoUrl ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img src={student.photoUrl} alt="" className="h-full w-full object-cover" />
-                    ) : (
-                      <span aria-hidden>{avatarEmoji(student.avatar)}</span>
-                    )}
+                  <span className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-sun-wash text-2xl">
+                    <AvatarPhoto avatar={student.avatar} photoUrl={student.photoUrl} />
                   </span>
                   <span className="min-w-0">
-                    <span className="block truncate font-semibold text-slate-800">
+                    <span className="block truncate font-semibold text-ink">
                       {student.displayName}
                     </span>
-                    <span className="block text-xs text-slate-500">
+                    <span className="block text-sm text-soft">
                       {student.bound ? "Tablet bound" : "No tablet yet"}
                     </span>
                   </span>
@@ -351,14 +318,14 @@ export default function AssignPage() {
           <button
             type="button"
             onClick={() => setSelectedStudentIds(students.map((student) => student.id))}
-            className="min-h-12 rounded-xl bg-slate-200 px-5 text-sm font-bold text-slate-700"
+            className="bp-btn"
           >
             Select all
           </button>
           <button
             type="button"
             onClick={() => setSelectedStudentIds([])}
-            className="min-h-12 rounded-xl bg-slate-200 px-5 text-sm font-bold text-slate-700"
+            className="bp-btn"
           >
             Clear
           </button>
@@ -366,11 +333,11 @@ export default function AssignPage() {
             type="button"
             disabled={busy || !activityId || selectedStudentIds.length === 0}
             onClick={assign}
-            className="min-h-14 flex-1 rounded-xl bg-emerald-600 px-6 text-lg font-bold text-white transition active:scale-95 disabled:opacity-40"
+            className="bp-btn bp-btn-primary min-h-14 flex-1 text-lg"
           >
             {busy
               ? "Assigning…"
-              : `Assign to ${selectedStudentIds.length} student${selectedStudentIds.length === 1 ? "" : "s"}`}
+              : `Assign to ${selectedStudentIds.length} ${selectedStudentIds.length === 1 ? "child" : "children"}`}
           </button>
         </div>
       </div>

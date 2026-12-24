@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import "../helpers/load-env";
-import { prisma } from "@/lib/db";
+import { closeDatabase, repo } from "@/lib/repositories";
 import { signStudentSession } from "@/lib/jwt";
 import { loginStaff } from "@/lib/services/auth";
 import { sha256Hex } from "@/lib/api-helpers";
@@ -37,7 +37,7 @@ function detailRequest(token: string | null): Request {
 }
 
 beforeAll(async () => {
-  const activity = await prisma.activity.findFirst({
+  const activity = await repo.learningActivity.findFirst({
     where: { engineType: "PAIRING", deletedAt: null },
     orderBy: { createdAt: "asc" },
   });
@@ -45,7 +45,7 @@ beforeAll(async () => {
   activityId = activity.id;
   activityRevision = activity.revision;
 
-  const klass = await prisma.class.create({
+  const klass = await repo.learningClass.create({
     data: {
       name: "Activity Route Test Class",
       classCode: `ATC${Date.now().toString(36).slice(-3).toUpperCase()}`,
@@ -53,17 +53,17 @@ beforeAll(async () => {
   });
   classId = klass.id;
 
-  const student = await prisma.student.create({
+  const student = await repo.student.create({
     data: { displayName: "Activity Route Test", avatar: "cat", classId },
   });
   studentId = student.id;
 
-  const binding = await prisma.deviceBinding.create({
+  const binding = await repo.deviceBinding.create({
     data: { studentId, tokenHash: sha256Hex(`test-device-${studentId}`) },
   });
   bindingId = binding.id;
 
-  const assignment = await prisma.assignment.create({
+  const assignment = await repo.assignment.create({
     data: { activityId, studentId, difficulty: "EASY" },
   });
   assignmentId = assignment.id;
@@ -72,11 +72,11 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  if (assignmentId) await prisma.assignment.deleteMany({ where: { id: assignmentId } });
-  if (bindingId) await prisma.deviceBinding.deleteMany({ where: { id: bindingId } });
-  if (studentId) await prisma.student.deleteMany({ where: { id: studentId } });
-  if (classId) await prisma.class.deleteMany({ where: { id: classId } });
-  await prisma.$disconnect();
+  if (assignmentId) await repo.assignment.deleteMany({ where: { id: assignmentId } });
+  if (bindingId) await repo.deviceBinding.deleteMany({ where: { id: bindingId } });
+  if (studentId) await repo.student.deleteMany({ where: { id: studentId } });
+  if (classId) await repo.learningClass.deleteMany({ where: { id: classId } });
+  await closeDatabase();
 });
 
 describe("GET /api/student/activities", () => {
@@ -161,7 +161,7 @@ describe("GET /api/student/activities/[assignmentId]", () => {
   });
 
   it("returns 404 for another student's assignment", async () => {
-    const other = await prisma.assignment.findFirst({
+    const other = await repo.assignment.findFirst({
       where: { studentId: { not: studentId } },
       orderBy: { assignedAt: "asc" },
     });

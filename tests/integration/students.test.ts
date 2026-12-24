@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import "../helpers/load-env";
-import { prisma } from "@/lib/db";
+import { closeDatabase, repo } from "@/lib/repositories";
 import { listClassStudents, resolveStudentSession } from "@/lib/services/binding";
 import {
   createStudent,
@@ -29,13 +29,13 @@ let teacher: StaffActor;
 const admin: StaffActor = { role: "admin", userId: "admin-test-actor" };
 
 beforeAll(async () => {
-  const account = await prisma.user.findUniqueOrThrow({
+  const account = await repo.user.findUniqueOrThrow({
     where: { email: TEACHER.email },
     select: { id: true },
   });
   teacher = { role: "teacher", userId: account.id };
 
-  const klass = await prisma.class.create({
+  const klass = await repo.learningClass.create({
     data: {
       name: "T23 Test Class",
       classCode: `T${randomUUID().slice(0, 5).toUpperCase()}`,
@@ -45,7 +45,7 @@ beforeAll(async () => {
   classId = klass.id;
 
   // A class with no teacher: this teacher must not be able to see or change it.
-  const other = await prisma.class.create({
+  const other = await repo.learningClass.create({
     data: {
       name: "T23 Other Class",
       classCode: `O${randomUUID().slice(0, 5).toUpperCase()}`,
@@ -57,15 +57,15 @@ beforeAll(async () => {
 afterAll(async () => {
   // Hard cleanup for test data only (history-preservation is asserted in the
   // delete test itself; here we just leave the shared seed DB untouched).
-  const testStudents = await prisma.student.findMany({
+  const testStudents = await repo.student.findMany({
     where: { classId: { in: [classId, otherClassId] } },
     select: { id: true },
   });
   const ids = testStudents.map((s) => s.id);
-  await prisma.deviceBinding.deleteMany({ where: { studentId: { in: ids } } });
-  await prisma.student.deleteMany({ where: { id: { in: ids } } });
-  await prisma.class.deleteMany({ where: { id: { in: [classId, otherClassId] } } });
-  await prisma.$disconnect();
+  await repo.deviceBinding.deleteMany({ where: { studentId: { in: ids } } });
+  await repo.student.deleteMany({ where: { id: { in: ids } } });
+  await repo.learningClass.deleteMany({ where: { id: { in: [classId, otherClassId] } } });
+  await closeDatabase();
 });
 
 describe("create + roster", () => {
@@ -95,7 +95,7 @@ describe("create + roster", () => {
 
     // appears in the binding-flow avatar wall too (same roster semantics)
     const wall = await listClassStudents(
-      (await prisma.class.findUniqueOrThrow({ where: { id: classId } })).classCode,
+      (await repo.learningClass.findUniqueOrThrow({ where: { id: classId } })).classCode,
     );
     expect(wall.ok).toBe(true);
     if (wall.ok) {
@@ -131,12 +131,12 @@ describe("class ownership", () => {
     const created = await createStudent(teacher, otherClassId, "Intruder", "cat");
     expect(created).toMatchObject({ ok: false, status: 403 });
 
-    const studentsHere = await prisma.student.count({ where: { classId: otherClassId } });
+    const studentsHere = await repo.student.count({ where: { classId: otherClassId } });
     expect(studentsHere).toBe(0);
   });
 
   it("stops a teacher from changing or deleting a student in another class", async () => {
-    const stranger = await prisma.student.create({
+    const stranger = await repo.student.create({
       data: { classId: otherClassId, displayName: "Other Kid", avatar: "cat" },
     });
 
@@ -146,7 +146,7 @@ describe("class ownership", () => {
     const removed = await deleteStudent(teacher, stranger.id);
     expect(removed).toMatchObject({ ok: false, status: 403 });
 
-    const kept = await prisma.student.findUniqueOrThrow({ where: { id: stranger.id } });
+    const kept = await repo.student.findUniqueOrThrow({ where: { id: stranger.id } });
     expect(kept.displayName).toBe("Other Kid");
     expect(kept.deletedAt).toBeNull();
   });
@@ -212,7 +212,7 @@ describe("delete (soft reference check)", () => {
 
     // simulate an active device binding
     const tokenHash = `sha256-${randomUUID()}`;
-    const binding = await prisma.deviceBinding.create({
+    const binding = await repo.deviceBinding.create({
       data: { studentId, tokenHash },
     });
     expect(await resolveStudentSession(tokenHash)).toMatchObject({ ok: true });
@@ -221,7 +221,7 @@ describe("delete (soft reference check)", () => {
     const deleted = await deleteStudent(teacher, studentId);
     expect(deleted.ok).toBe(true);
 
-    const kept = await prisma.deviceBinding.findUnique({ where: { id: binding.id } });
+    const kept = await repo.deviceBinding.findUnique({ where: { id: binding.id } });
     expect(kept).not.toBeNull();
     expect(kept?.status).toBe("UNBOUND");
     expect(kept?.unboundAt).not.toBeNull();
@@ -234,7 +234,7 @@ describe("delete (soft reference check)", () => {
     if (!roster.ok) throw new Error("roster failed");
     expect(roster.data.students.some((s) => s.id === studentId)).toBe(false);
     const wall = await listClassStudents(
-      (await prisma.class.findUniqueOrThrow({ where: { id: classId } })).classCode,
+      (await repo.learningClass.findUniqueOrThrow({ where: { id: classId } })).classCode,
     );
     if (!wall.ok) throw new Error("wall failed");
     expect(wall.data.students.some((s) => s.id === studentId)).toBe(false);

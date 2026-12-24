@@ -1,7 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import type { EnginePuzzleView } from "@/engines/types";
+import { Icon } from "../../../components/icons";
 
 /**
  * Generic puzzle-board renderer (engine ④). It only knows the view model:
@@ -47,102 +48,67 @@ export function PuzzleBoard({
   onPlace,
 }: PuzzleBoardProps) {
   const [selected, setSelected] = useState<string | null>(null);
-  const [drag, setDrag] = useState<{ pieceId: string; x: number; y: number } | null>(null);
-  const dragStart = useRef<{ pieceId: string; x: number; y: number } | null>(null);
+  const [drag, setDrag] = useState<{
+    pieceId: string;
+    x: number;
+    y: number;
+    slot: number | null;
+  } | null>(null);
+  const dragStart = useRef<{ pointerId: number; x: number; y: number } | null>(null);
   const moved = useRef(false);
-  const dropHandled = useRef(false);
 
-  // A new question (or a replay) starts with nothing selected.
   useEffect(() => {
     setSelected(null);
     setDrag(null);
     dragStart.current = null;
-    moved.current = false;
   }, [view.imageUrl, view.pieces.length]);
 
-  useEffect(() => {
-    if (!drag) return;
+  function slotAt(x: number, y: number) {
+    const target = document.elementFromPoint(x, y)?.closest<HTMLElement>("[data-puzzle-slot]");
+    return target ? Number(target.dataset.puzzleSlot) : null;
+  }
 
-    const move = (event: PointerEvent) => {
-      const start = dragStart.current;
-      if (start && Math.hypot(event.clientX - start.x, event.clientY - start.y) > DRAG_THRESHOLD) {
-        moved.current = true;
-      }
-      setDrag({ pieceId: drag.pieceId, x: event.clientX, y: event.clientY });
-    };
+  function beginDrag(event: React.PointerEvent<HTMLButtonElement>) {
+    if (disabled || event.button !== 0 || !event.isPrimary || dragStart.current) return;
+    event.currentTarget.setPointerCapture(event.pointerId);
+    dragStart.current = { pointerId: event.pointerId, x: event.clientX, y: event.clientY };
+    moved.current = false;
+  }
 
-    const up = (event: PointerEvent) => {
-      const start = dragStart.current;
-      if (start && moved.current) {
-        const element = document.elementFromPoint(event.clientX, event.clientY) as HTMLElement | null;
-        const slot = element?.closest("[data-puzzle-slot]") as HTMLElement | null;
-        if (slot) {
-          dropHandled.current = true;
-          onPlace(start.pieceId, Number(slot.dataset.puzzleSlot));
-        }
-      }
-      setDrag(null);
-      dragStart.current = null;
-      moved.current = false;
-    };
+  function movePiece(pieceId: string, event: React.PointerEvent<HTMLButtonElement>) {
+    const start = dragStart.current;
+    if (!start || event.pointerId !== start.pointerId || disabled) return;
+    const { clientX: x, clientY: y } = event;
+    if (!moved.current && Math.hypot(x - start.x, y - start.y) < DRAG_THRESHOLD) return;
+    moved.current = true;
+    setDrag({ pieceId, x, y, slot: slotAt(x, y) });
+  }
 
-    window.addEventListener("pointermove", move);
-    window.addEventListener("pointerup", up);
-    window.addEventListener("pointercancel", up);
-    return () => {
-      window.removeEventListener("pointermove", move);
-      window.removeEventListener("pointerup", up);
-      window.removeEventListener("pointercancel", up);
-    };
-  }, [drag, onPlace]);
-
-  const beginDrag = useCallback(
-    (pieceId: string, event: React.PointerEvent<HTMLButtonElement>) => {
-      if (disabled) return;
-      event.preventDefault();
-      dragStart.current = { pieceId, x: event.clientX, y: event.clientY };
-      moved.current = false;
-      setSelected(pieceId);
-      setDrag({ pieceId, x: event.clientX, y: event.clientY });
-    },
-    [disabled],
-  );
-
-  const selectPiece = useCallback(
-    (pieceId: string) => {
-      if (disabled) return;
-      if (dropHandled.current) {
-        dropHandled.current = false;
-        return;
-      }
-      setSelected((current) => (current === pieceId ? null : pieceId));
-    },
-    [disabled],
-  );
-
-  const dropOnSlot = useCallback(
-    (slotIndex: number) => {
-      if (disabled) return;
-      if (dropHandled.current) {
-        dropHandled.current = false;
-        return;
-      }
-      if (!selected) return;
+  function endDrag(pieceId: string, event: React.PointerEvent<HTMLButtonElement>) {
+    if (event.pointerId !== dragStart.current?.pointerId) return;
+    dragStart.current = null;
+    setDrag(null);
+    if (!moved.current || disabled || event.type !== "pointerup") return;
+    const slot = slotAt(event.clientX, event.clientY);
+    if (slot !== null) {
       setSelected(null);
-      onPlace(selected, slotIndex);
-    },
-    [disabled, onPlace, selected],
-  );
+      onPlace(pieceId, slot);
+    }
+  }
+
+  function dropOnSlot(slotIndex: number) {
+    if (disabled || !selected) return;
+    setSelected(null);
+    onPlace(selected, slotIndex);
+  }
 
   const draggedPiece = drag ? view.pieces.find((piece) => piece.id === drag.pieceId) : undefined;
 
   return (
-    <div className="flex flex-col gap-4 md:gap-6">
-      <div className="mx-auto w-full max-w-lg rounded-[2rem] bg-white p-3 shadow-xl shadow-sky-900/10">
+    <div className="bp-puzzle mx-auto flex w-full max-w-4xl flex-1 flex-col items-center justify-center gap-6 lg:flex-row lg:gap-10">
+      <div className="bp-card w-full max-w-lg p-3">
         <div
-          className={`grid gap-1 rounded-[1.5rem] bg-sky-50 p-1 transition ${
-            hintLevel === 1 ? "ring-8 ring-amber-300 ring-offset-4" : ""
-          }`}
+          className={`grid gap-1 rounded-3xl bg-lake-wash p-1 ${hintLevel === 1 ? "bp-hint" : ""}`}
           style={{
             gridTemplateColumns: `repeat(${view.cols}, minmax(0, 1fr))`,
             gridTemplateRows: `repeat(${view.rows}, minmax(0, 1fr))`,
@@ -158,22 +124,27 @@ export function PuzzleBoard({
                 key={slot.index}
                 type="button"
                 data-puzzle-slot={slot.index}
+                data-hovered={(drag?.slot === slot.index && !slot.pieceId) || undefined}
                 onClick={() => dropOnSlot(slot.index)}
                 aria-label={
                   slot.pieceId ? `Piece in spot ${slot.index + 1}` : `Empty spot ${slot.index + 1}`
                 }
-                className={`relative overflow-hidden rounded-xl transition active:scale-95 ${
-                  slot.pieceId ? "shadow-inner" : "border-2 border-dashed border-sky-200"
-                } ${hinted ? "animate-glow ring-8 ring-amber-400" : ""}`}
+                className={`relative overflow-hidden rounded-xl ${
+                  slot.pieceId
+                    ? ""
+                    : selected || drag
+                      ? "border-4 border-dashed border-lake bg-white"
+                      : "border-4 border-dashed border-[#a9cdd4] bg-white/60"
+                } ${hinted ? "bp-hint z-10" : ""}`}
               >
                 {slot.pieceId ? (
                   <span
-                    className="absolute inset-0"
+                    className="bp-place absolute inset-0"
                     style={cropStyle(view.imageUrl, view.rows, view.cols, slot.index)}
                   />
                 ) : (
                   <span
-                    className="absolute inset-0 opacity-10"
+                    className="absolute inset-0 opacity-15"
                     style={cropStyle(view.imageUrl, view.rows, view.cols, slot.index)}
                     aria-hidden
                   />
@@ -185,12 +156,12 @@ export function PuzzleBoard({
       </div>
 
       <div
-        className="flex flex-wrap items-center justify-center gap-3 md:gap-4"
+        className="flex max-w-lg flex-wrap items-center justify-center gap-4 lg:max-w-72"
         role="group"
         aria-label="Puzzle pieces"
       >
         {view.pieces.length === 0 ? (
-          <p className="text-xl font-bold text-emerald-600">Picture complete!</p>
+          <Icon name="check" className="bp-pop h-24 w-24 text-leaf" />
         ) : (
           view.pieces.map((piece) => {
             const isSelected = selected === piece.id;
@@ -200,15 +171,21 @@ export function PuzzleBoard({
               <button
                 key={piece.id}
                 type="button"
-                onPointerDown={(event) => beginDrag(piece.id, event)}
-                onClick={() => selectPiece(piece.id)}
+                onPointerDown={beginDrag}
+                onPointerMove={(event) => movePiece(piece.id, event)}
+                onPointerUp={(event) => endDrag(piece.id, event)}
+                onPointerCancel={(event) => endDrag(piece.id, event)}
+                onLostPointerCapture={(event) => endDrag(piece.id, event)}
+                onClick={(event) => {
+                  // Pointer capture also delivers a click after a drag. Keep keyboard clicks.
+                  if (disabled || (event.detail > 0 && moved.current)) return;
+                  setSelected((current) => (current === piece.id ? null : piece.id));
+                }}
                 aria-label={piece.ariaLabel}
                 aria-pressed={isSelected}
-                className={`relative h-24 w-24 overflow-hidden rounded-2xl bg-white p-0 shadow-lg shadow-sky-900/15 transition active:scale-95 md:h-28 md:w-28 ${
-                  isSelected ? "ring-8 ring-sky-400" : ""
-                } ${isWrong ? "animate-wiggle ring-8 ring-rose-300" : ""} ${
-                  isHinted && !isSelected ? "animate-glow ring-8 ring-amber-400" : ""
-                } ${drag?.pieceId === piece.id ? "opacity-40" : ""}`}
+                className={`relative h-24 w-24 touch-none overflow-hidden rounded-2xl border-4 border-white bg-white transition-transform sm:h-28 sm:w-28 ${
+                  isSelected ? "scale-110 ring-[6px] ring-lake" : ""
+                } ${isWrong ? "bp-sway" : ""} ${isHinted && !isSelected ? "bp-hint" : ""} ${drag?.pieceId === piece.id ? "opacity-40" : ""}`}
               >
                 <span
                   className="absolute inset-0"
@@ -220,18 +197,11 @@ export function PuzzleBoard({
         )}
       </div>
 
-      {view.pieces.length > 0 && (
-        <p className="text-center text-base font-semibold text-slate-500">
-          Drag a piece to its place — or tap a piece, then tap a spot
-        </p>
-      )}
-
       {drag && draggedPiece && (
         <span
-          className="pointer-events-none fixed z-30 h-24 w-24 rounded-2xl shadow-2xl ring-4 ring-white/70"
+          className="pointer-events-none fixed left-0 top-0 z-30 h-24 w-24 rounded-2xl border-4 border-white shadow-xl"
           style={{
-            left: drag.x - 48,
-            top: drag.y - 48,
+            transform: `translate3d(${drag.x - 48}px, ${drag.y - 48}px, 0)`,
             ...cropStyle(view.imageUrl, view.rows, view.cols, draggedPiece.homeSlot),
           }}
           aria-hidden

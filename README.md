@@ -1,143 +1,71 @@
 # BrightPath PPDK
 
-An accessible, offline-first learning PWA for children with special needs at
-PPDK USM — built as a Next.js 15 full-stack app (CKS221/CSE341 Group 6).
+BrightPath is an offline-capable learning app for children at PPDK USM. This is the CKS221/CSE341 Group 6 implementation for Assignment 1's design.
 
-Children get one big-tap login, four picture-based activity engines, spoken
-instructions in English and Malay, a star wall instead of percentages, and a
-tablet that keeps working when the school Wi-Fi does not. Teachers get a
-dashboard to set up tablets, manage classes and child profiles, author their
-own activities, assign them, and read simple per-child reports.
+[Open the student tablet](https://brightpath-ppdk.vercel.app/) · [Staff login](https://brightpath-ppdk.vercel.app/teacher/login) · [Assignment evidence](docs/SUBMISSION.md)
 
-## What it does
+## Try a lesson
 
-**Child tablet**
-- Device setup with a teacher present: class code → avatar wall → one-shot
-  teacher confirmation; nothing adult is stored on the tablet.
-- Four engines, all driven by the same contract: pair-the-picture,
-  listen-and-pick, count-the-objects, and a drag-and-drop jigsaw.
-- No-penalty hint ladder (look again → show the answer → do it together),
-  system text-to-speech (English / Malay with install guidance), and three-star
-  scoring that never shows a percentage.
-- Offline-first: activities and pictures are cached, finished runs queue in
-  IndexedDB, and stars sync automatically when the network returns.
+1. Sign in as a teacher. Under **Content**, choose a pack or create one with the picture library. Assign it to a child or class and choose Easy or Normal.
+2. On a tablet, open `/bind`, enter the class code, choose the child's avatar and confirm with a teacher present.
+3. Open the activities while connected so the tablet can cache the lesson and pictures. Complete a round offline, reconnect and check the stars on `/home/progress`.
+4. Open `/teacher/reports` to review attempts. A replay can improve the best star count for an assignment. It cannot earn those same stars twice.
 
-**Teacher dashboard**
-- Classes with human-friendly class codes, child profiles (name + avatar),
-  tablet binding history, and admin-only teacher account management.
-- Activity authoring from a 69-picture bundled library, revisioned edits,
-  and soft deletes that never rewrite a child's past history.
-- Assign to one child or a class; per-child report with current vs. answered
-  revision, best stars, and full run history.
+Administrators sign in through the same staff page. Only an administrator can manage accounts at [Teacher accounts](https://brightpath-ppdk.vercel.app/teacher/teachers).
 
-**Admin**
-- Teacher accounts: create, reset password. Every other teacher route is
-  role-guarded (`teacher` / `admin`).
+## Learning library
 
-## Stack
+The [38 preset packs](docs/evidence/learning-library.md) contain **232 question groups**. Teachers choose what each child sees. The five activities are picture pairing, listen and pick, counting, jigsaw puzzles and colour matching. Children get spoken English prompts where the device supports them, hints and stars.
 
-| Layer | Choice |
-| --- | --- |
-| App | Next.js 15 App Router, React 19, Tailwind CSS v4 |
-| Data | Prisma 6 + Neon Postgres over the **HTTP driver** (`@neondatabase/serverless`) |
-| Auth | JWT (jose) — student session 12 h, teacher session 8 h, RBAC helpers |
-| Offline | Service worker (app shell only, never `/api/*`) + Dexie (IndexedDB) |
-| Tests | Vitest 5 — unit + real-database integration suites |
+| Learning area | Packs | Questions | Example |
+| --- | ---: | ---: | --- |
+| Literacy | 9 | 56 | Match uppercase and lowercase letters |
+| Numeracy | 7 | 50 | Subtract using crossed-out dots |
+| Cognitive | 6 | 33 | Continue a shape pattern |
+| Communication | 8 | 49 | Ask for a break |
+| Living and social skills | 8 | 44 | Put handwashing steps into practice |
 
-The runtime uses Neon's HTTP driver on purpose: it survives networks that block
-raw PostgreSQL TLS on port 5432. The trade-off is **no interactive
-transactions**, so all writes are `find` + `create`/`update` — never `upsert`,
-`$transaction`, or `updateMany`.
+## Database
 
-## Run it locally
+This version uses **Oracle Database** through node-oracledb Thin in both development and production. Local development uses Oracle Free. Vercel requires a reachable Oracle Cloud database. A developer's localhost is private to that computer.
 
-Requirements: Node 20+, a Neon (or compatible) Postgres database, npm.
+The live demo linked above stays on its earlier Neon release until the [Oracle Cloud migration](docs/DEPLOYMENT.md) is verified. The one-time importer reads PostgreSQL. The application has no Neon runtime connection. Offline attempts sync to the site where they were recorded.
 
-```bash
-npm install
-cp .env.example .env      # fill DATABASE_URL, DIRECT_URL, JWT_SECRET
-npm run db:setup          # apply prisma/migrations/*.sql idempotently
-npm run db:seed           # fictional demo data
-npm run dev               # http://localhost:3000
+## Run locally
+
+Use Node.js 22.12+ and a dedicated Oracle schema with table creation privileges and tablespace quota. From the project root in PowerShell, run
+
+```powershell
+npm ci
+Copy-Item .env.example .env
 ```
 
-`npm run db:setup` is a small custom migration runner; `npm run db:migrate:sql`
-regenerates the initial SQL from `schema.prisma` if you change the data model.
+Skip the copy if you already have a local configuration. Set `ORACLE_USER`, `ORACLE_PASSWORD`, `ORACLE_CONNECT_STRING` and a random `JWT_SECRET` in `.env`. For Oracle Free the example service is `localhost:1521/FREEPDB1`.
 
-Demo accounts (all data is fictional):
+```powershell
+npm run db:setup
+npm run db:seed
+npm run dev
+```
 
-| Role | Email | Password |
-| --- | --- | --- |
-| Admin | `admin@brightpath.test` | `Test1234!` |
-| Teacher | `farah@brightpath.test` | `Test1234!` |
-| Teacher | `tan@brightpath.test` | `Test1234!` |
+Open [localhost](http://localhost:3000). The fictional seed has admin ID `ADM001`, teachers `TCH001` and `TCH002`, and class codes `SUN2026` and `RAIN2026`. See `TEST_PASSWORD` in [the seed](database/seed.ts) for the local demo. Keep classroom data and credentials out of the demo schema.
 
-Class codes: `SUN2026` (Adi, Maya, Dani, Lisa), `RAIN2026` (Ravi, Nana, Ben,
-Cinta).
+## Verify changes
 
-## Quality gates
-
-```bash
+```sh
 npm run typecheck
 npm run lint
-npm test                  # 239 tests across 27 files (unit + live-DB integration)
+npm run test:unit
+npm run test:integration
 npm run build
 ```
 
-The integration suites talk to the real database and clean up after themselves.
-`tests/helpers/load-env.ts` loads `.env` for Vitest.
+Integration tests write temporary records to Oracle. Run `npm test` for both suites. Use `npm start` to run the production build locally.
 
-## Deploy
+## Project map
 
-- Live: https://brightpath-ppdk.vercel.app
-- Private repository: https://github.com/kxiao800-blip/brightpath-ppdk
-- Vercel project: `xk9/brightpath-ppdk` (Hobby), connected to the `main` branch.
-
-The app is a standard Next.js deployment and is designed for Vercel's free
-tier. Set `DATABASE_URL`, `DIRECT_URL` and `JWT_SECRET` in the project
-environment and apply migrations with `npm run db:setup` if needed. Preserve
-an existing database; seed only a new demo database. The built-in library
-ships 69 classroom pictures under `public/gallery`; their origin and licence
-terms are recorded in `ATTRIBUTION.md`. For teacher uploads, connect a public
-Vercel Blob store and set the server-only `BLOB_READ_WRITE_TOKEN`. PNG, JPEG
-and WebP pictures up to 3 MB are supported, including offline course downloads.
-See `docs/DEPLOYMENT.md` for repository setup, deployment and acceptance steps.
-
-## Layout
-
-```
-src/app/(student pages)        /  /bind  /home  /home/activities/[assignmentId]
-src/app/teacher                dashboard, classes, students, content, reports
-src/app/api                    student + teacher + binding routes
-src/engines                    contract, dispatcher, registry, scoring, 4 engines
-src/lib/services               business logic (auth, classes, students, content…)
-src/lib/offline                device token, IndexedDB cache/queue, sync client
-prisma                         schema, SQL migrations, seed
-tests/unit | tests/integration
-docs                           PRD, task plan, evidence archive
-```
-
-The engine contract (`src/engines/types.ts` + `dispatcher.ts` + `registry.ts` +
-`scoring.ts`) is the stable core: adding an engine means writing one module and
-one registration line — the dispatcher, registry and scoring have not changed
-since the first engine shipped. See `docs/evidence/T9.5-modularity.md` and
-`docs/evidence/T10.1-puzzle.md`.
-
-## Security notes
-
-- `.env` is git-ignored; only `.env.example` is committed.
-- Student tokens are bound to an active device binding; unbinding invalidates
-  them server-side immediately.
-- Tablet binding requires a teacher credential at confirmation time, and no
-  teacher credential is ever stored in browser storage.
-- Teacher APIs reject student tokens; admin-only routes are role-checked.
-  The 29-case matrix is archived in `docs/evidence/T9.4-security-matrix.md`.
-
-## Documentation
-
-- `docs/PRD-BrightPath-PPDK-v3.md` — product requirements
-- `docs/DEV-TASKS-BrightPath-PPDK.md` — milestone and task plan
-- `docs/SUBMISSION.md` — one-page submission note (contributions, access, URLs)
-- `ATTRIBUTION.md` — picture library origin and licence
-- `docs/evidence/` — acceptance evidence (security, performance, usability,
-  modularity, puzzle, gallery)
+- [Pages and API routes](src/app) use Next.js 15, React 19 and Tailwind CSS 4.
+- [Engines](src/engines) run the lessons. [Services](src/lib/services) handle class access, assignments, results and reports.
+- [Offline storage](src/lib/offline) uses Dexie and IndexedDB. The [service worker](public/sw.js) caches pages and static assets.
+- [Oracle migrations and presets](database) define the schema and demo content. The [Oracle repositories](src/lib/repositories) handle data access.
+- [Deployment](docs/DEPLOYMENT.md) · [Requirements](docs/PRD-BrightPath-PPDK-v3.md) · [Picture credits](ATTRIBUTION.md)

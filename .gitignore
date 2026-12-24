@@ -35,5 +35,12 @@ tsconfig.tsbuildinfo
 # local databases
 *.db
 *.sqlite
-.vercel
-.env*
+.claude/
+next-env.d.ts
+scripts/tmp-*.ts
+
+Wallet_*.zip
+Wallet_*/
+*.pem
+*.sso
+*.p12

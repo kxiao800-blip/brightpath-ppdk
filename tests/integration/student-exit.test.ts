@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import "../helpers/load-env";
-import { prisma } from "@/lib/db";
+import { closeDatabase, repo } from "@/lib/repositories";
 import { sha256Hex } from "@/lib/api-helpers";
 import { resolveStudentSession } from "@/lib/services/binding";
 import { exitStudentDevice } from "@/lib/services/device-exit";
@@ -27,13 +27,13 @@ let otherKidId = "";
 const suffix = randomUUID().slice(0, 6);
 
 beforeAll(async () => {
-  const farah = await prisma.user.findUnique({ where: { email: FARAH.email } });
-  const tan = await prisma.user.findUnique({ where: { email: TAN.email } });
+  const farah = await repo.user.findUnique({ where: { email: FARAH.email } });
+  const tan = await repo.user.findUnique({ where: { email: TAN.email } });
   if (!farah || !tan) throw new Error("seeded staff missing");
   farahId = farah.id;
   tanId = tan.id;
 
-  const klass = await prisma.class.create({
+  const klass = await repo.learningClass.create({
     data: {
       name: "Exit Test Class",
       classCode: `EXT${suffix}`.toUpperCase().slice(0, 8),
@@ -42,7 +42,7 @@ beforeAll(async () => {
   });
   classId = klass.id;
 
-  const other = await prisma.class.create({
+  const other = await repo.learningClass.create({
     data: {
       name: "Exit Other Class",
       classCode: `EXO${suffix}`.toUpperCase().slice(0, 8),
@@ -51,34 +51,34 @@ beforeAll(async () => {
   });
   otherClassId = other.id;
 
-  const kid = await prisma.student.create({
+  const kid = await repo.student.create({
     data: { displayName: "Exit Kid", avatar: "cat", classId },
   });
   kidId = kid.id;
-  const otherKid = await prisma.student.create({
+  const otherKid = await repo.student.create({
     data: { displayName: "Exit Other Kid", avatar: "fox", classId: otherClassId },
   });
   otherKidId = otherKid.id;
 });
 
 beforeEach(async () => {
-  await prisma.deviceBinding.deleteMany({
+  await repo.deviceBinding.deleteMany({
     where: { studentId: { in: [kidId, otherKidId] } },
   });
 });
 
 afterAll(async () => {
-  await prisma.deviceBinding.deleteMany({
+  await repo.deviceBinding.deleteMany({
     where: { studentId: { in: [kidId, otherKidId] } },
   });
-  await prisma.student.deleteMany({ where: { id: { in: [kidId, otherKidId] } } });
-  await prisma.class.deleteMany({ where: { id: { in: [classId, otherClassId] } } });
-  await prisma.$disconnect();
+  await repo.student.deleteMany({ where: { id: { in: [kidId, otherKidId] } } });
+  await repo.learningClass.deleteMany({ where: { id: { in: [classId, otherClassId] } } });
+  await closeDatabase();
 });
 
 async function bind(studentId: string): Promise<string> {
   const token = randomUUID();
-  await prisma.deviceBinding.create({
+  await repo.deviceBinding.create({
     data: { studentId, tokenHash: sha256Hex(token), status: "ACTIVE" },
   });
   return token;
@@ -94,7 +94,7 @@ describe("POST /api/session/exit (service)", () => {
     });
     expect(result).toMatchObject({ ok: false, status: 401 });
 
-    const binding = await prisma.deviceBinding.findUnique({
+    const binding = await repo.deviceBinding.findUnique({
       where: { tokenHash: sha256Hex(token) },
     });
     expect(binding?.status).toBe("ACTIVE");
@@ -123,7 +123,7 @@ describe("POST /api/session/exit (service)", () => {
     expect(result.data.studentId).toBe(kidId);
     expect(result.data.historyPreserved).toBe(true);
 
-    const binding = await prisma.deviceBinding.findUnique({
+    const binding = await repo.deviceBinding.findUnique({
       where: { tokenHash: sha256Hex(token) },
     });
     expect(binding?.status).toBe("UNBOUND");
@@ -136,7 +136,7 @@ describe("POST /api/session/exit (service)", () => {
     });
 
     // the child profile and its history still exist
-    const student = await prisma.student.findUnique({ where: { id: kidId } });
+    const student = await repo.student.findUnique({ where: { id: kidId } });
     expect(student?.deletedAt).toBeNull();
 
     // a second exit attempt has nothing to release

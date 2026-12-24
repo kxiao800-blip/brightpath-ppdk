@@ -15,18 +15,7 @@ import type {
  * crashing the player (teacher-created content may be incomplete).
  */
 
-export interface RawActivityItem {
-  id: string;
-  kind: "PROMPT" | "OPTION";
-  groupId: string;
-  order: number;
-  promptEn: string | null;
-  promptMs: string | null;
-  imageUrl: string | null;
-  audioUrl: string | null;
-  answerValue: string | null;
-  isCorrect: boolean;
-}
+export type RawActivityItem = EngineContentItem;
 
 export interface StudentActivityContent {
   assignmentId: string;
@@ -45,6 +34,8 @@ export interface StudentActivitySummary {
   titleEn: string;
   titleMs: string | null;
   engineType: string;
+  /** Learning area shown on the card; absent in lists cached before it existed. */
+  category?: string;
   revision: number;
   difficulty: EngineDifficulty;
   coverImageUrl: string | null;

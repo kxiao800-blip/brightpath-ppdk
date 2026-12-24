@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import "../helpers/load-env";
-import { prisma } from "@/lib/db";
+import { closeDatabase, repo } from "@/lib/repositories";
 import { signStudentSession } from "@/lib/jwt";
 import { loginStaff } from "@/lib/services/auth";
 import { sha256Hex } from "@/lib/api-helpers";
@@ -30,8 +30,8 @@ let classId = "";
 let otherClassId = "";
 let otherStudentId = "";
 let activityIds: string[] = [];
-let students: Array<{ id: string; displayName: string }> = [];
-let bindingIds: string[] = [];
+const students: Array<{ id: string; displayName: string }> = [];
+const bindingIds: string[] = [];
 let offlineResultAssignmentId = "";
 let offlineResultStudentId = "";
 let studentToken = "";
@@ -43,10 +43,10 @@ function staffRequest(path: string): Request {
 }
 
 async function addStudent(name: string, avatar: string, seenDaysAgo: number | null) {
-  const student = await prisma.student.create({
+  const student = await repo.student.create({
     data: { displayName: name, avatar, classId },
   });
-  const binding = await prisma.deviceBinding.create({
+  const binding = await repo.deviceBinding.create({
     data: {
       studentId: student.id,
       tokenHash: sha256Hex(`report-${student.id}`),
@@ -68,7 +68,7 @@ async function assignAndBest(
 ): Promise<string[]> {
   const created: string[] = [];
   for (let index = 0; index < count; index += 1) {
-    const assignment = await prisma.assignment.create({
+    const assignment = await repo.assignment.create({
       data: {
         studentId,
         activityId: activityIds[index % activityIds.length],
@@ -77,7 +77,7 @@ async function assignAndBest(
     });
     created.push(assignment.id);
     if (index < completed) {
-      await prisma.assignmentBest.create({
+      await repo.studentReward.create({
         data: {
           assignmentId: assignment.id,
           studentId,
@@ -96,7 +96,7 @@ beforeAll(async () => {
   if (!login.ok) throw new Error(login.error);
   staffToken = login.data.token;
 
-  const activities = await prisma.activity.findMany({
+  const activities = await repo.learningActivity.findMany({
     where: { deletedAt: null },
     orderBy: { createdAt: "asc" },
     take: 5,
@@ -107,12 +107,12 @@ beforeAll(async () => {
   }
   activityIds = activities.map((activity) => activity.id);
 
-  const teacherUser = await prisma.user.findUniqueOrThrow({
+  const teacherUser = await repo.user.findUniqueOrThrow({
     where: { email: staffAccount.email },
     select: { id: true },
   });
 
-  const klass = await prisma.class.create({
+  const klass = await repo.learningClass.create({
     data: {
       name: "Report Test Class",
       classCode: `RPT${Date.now().toString(36).slice(-3).toUpperCase()}`,
@@ -122,14 +122,14 @@ beforeAll(async () => {
   classId = klass.id;
 
   // Another teacher's (unassigned) class: the report API must refuse it.
-  const other = await prisma.class.create({
+  const other = await repo.learningClass.create({
     data: {
       name: "Report Other Class",
       classCode: `RPO${Date.now().toString(36).slice(-3).toUpperCase()}`,
     },
   });
   otherClassId = other.id;
-  const otherStudent = await prisma.student.create({
+  const otherStudent = await repo.student.create({
     data: { displayName: "Report Stranger", avatar: "bunny", classId: other.id },
   });
   otherStudentId = otherStudent.id;
@@ -148,7 +148,7 @@ beforeAll(async () => {
   // Offline backfill: completed without a network, uploaded later (F8).
   offlineResultStudentId = redLowId;
   offlineResultAssignmentId = redAssignments[1];
-  await prisma.activityResult.create({
+  await repo.activityAttempt.create({
     data: {
       id: OFFLINE_RESULT_ID,
       assignmentId: offlineResultAssignmentId,
@@ -171,22 +171,22 @@ beforeAll(async () => {
 afterAll(async () => {
   const ids = students.map((student) => student.id);
   if (ids.length > 0) {
-    await prisma.assignmentBest.deleteMany({ where: { studentId: { in: ids } } });
-    await prisma.activityResult.deleteMany({ where: { studentId: { in: ids } } });
-    await prisma.assignment.deleteMany({ where: { studentId: { in: ids } } });
+    await repo.studentReward.deleteMany({ where: { studentId: { in: ids } } });
+    await repo.activityAttempt.deleteMany({ where: { studentId: { in: ids } } });
+    await repo.assignment.deleteMany({ where: { studentId: { in: ids } } });
   }
   if (bindingIds.length > 0) {
-    await prisma.deviceBinding.deleteMany({ where: { id: { in: bindingIds } } });
+    await repo.deviceBinding.deleteMany({ where: { id: { in: bindingIds } } });
   }
   if (ids.length > 0) {
-    await prisma.student.deleteMany({ where: { id: { in: ids } } });
+    await repo.student.deleteMany({ where: { id: { in: ids } } });
   }
   if (otherStudentId) {
-    await prisma.student.deleteMany({ where: { id: otherStudentId } });
+    await repo.student.deleteMany({ where: { id: otherStudentId } });
   }
-  if (classId) await prisma.class.deleteMany({ where: { id: classId } });
-  if (otherClassId) await prisma.class.deleteMany({ where: { id: otherClassId } });
-  await prisma.$disconnect();
+  if (classId) await repo.learningClass.deleteMany({ where: { id: classId } });
+  if (otherClassId) await repo.learningClass.deleteMany({ where: { id: otherClassId } });
+  await closeDatabase();
 });
 
 describe("GET /api/teacher/reports", () => {

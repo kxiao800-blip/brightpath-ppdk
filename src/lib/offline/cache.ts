@@ -24,6 +24,9 @@ export interface StudentProgressItemView {
   activityId: string;
   titleEn: string;
   titleMs: string | null;
+  /** Learning area; absent in snapshots saved before it existed. */
+  category?: string;
+  engineType?: string;
   coverImageUrl: string | null;
   bestStars: number;
   completed: boolean;
@@ -137,6 +140,8 @@ export function mergeOfflineProgress(
         activityId: activity.activityId,
         titleEn: activity.titleEn,
         titleMs: activity.titleMs,
+        category: activity.category,
+        engineType: activity.engineType,
         coverImageUrl: activity.coverImageUrl,
         bestStars: activity.bestStars,
         completed: activity.bestStars > 0,

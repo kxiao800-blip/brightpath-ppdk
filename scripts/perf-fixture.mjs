@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { prisma } from "../src/lib/db";
+import { closeDatabase, repo } from "../src/lib/repositories";
 import { signStudentSession } from "../src/lib/jwt";
 import { sha256Hex } from "../src/lib/api-helpers";
 
@@ -16,31 +16,31 @@ const BIND_STUDENT = "Perf Bind Kid";
 const DEVICE_TOKEN = "perf-sampling-device-token";
 
 async function cleanup() {
-  const klass = await prisma.class.findFirst({ where: { name: NAME } });
+  const klass = await repo.learningClass.findFirst({ where: { name: NAME } });
   if (!klass) {
     console.log(JSON.stringify({ cleaned: false }));
     return;
   }
-  const students = await prisma.student.findMany({ where: { classId: klass.id } });
+  const students = await repo.student.findMany({ where: { classId: klass.id } });
   const ids = students.map((s) => s.id);
   if (ids.length > 0) {
-    await prisma.assignmentBest.deleteMany({ where: { studentId: { in: ids } } });
-    await prisma.activityResult.deleteMany({ where: { studentId: { in: ids } } });
-    await prisma.assignment.deleteMany({ where: { studentId: { in: ids } } });
-    await prisma.deviceBinding.deleteMany({ where: { studentId: { in: ids } } });
-    await prisma.student.deleteMany({ where: { id: { in: ids } } });
+    await repo.studentReward.deleteMany({ where: { studentId: { in: ids } } });
+    await repo.activityAttempt.deleteMany({ where: { studentId: { in: ids } } });
+    await repo.assignment.deleteMany({ where: { studentId: { in: ids } } });
+    await repo.deviceBinding.deleteMany({ where: { studentId: { in: ids } } });
+    await repo.student.deleteMany({ where: { id: { in: ids } } });
   }
-  await prisma.class.deleteMany({ where: { id: klass.id } });
+  await repo.learningClass.deleteMany({ where: { id: klass.id } });
   console.log(JSON.stringify({ cleaned: true, students: ids.length }));
 }
 
 async function setup() {
-  const pairing = await prisma.activity.findFirst({
+  const pairing = await repo.learningActivity.findFirst({
     where: { engineType: "PAIRING", deletedAt: null },
     orderBy: { createdAt: "asc" },
     select: { id: true, titleEn: true },
   });
-  const counting = await prisma.activity.findFirst({
+  const counting = await repo.learningActivity.findFirst({
     where: { engineType: "COUNTING", deletedAt: null },
     orderBy: { createdAt: "asc" },
     select: { id: true, titleEn: true },
@@ -51,24 +51,24 @@ async function setup() {
 
   await cleanup();
 
-  const klass = await prisma.class.create({
+  const klass = await repo.learningClass.create({
     data: { name: NAME, classCode: `PRF${Date.now().toString(36).slice(-3).toUpperCase()}` },
   });
-  const student = await prisma.student.create({
+  const student = await repo.student.create({
     data: { displayName: STUDENT, avatar: "cat", classId: klass.id },
   });
   // Second, unbound child so the T9.4 browser check can run the binding flow.
-  const bindStudent = await prisma.student.create({
+  const bindStudent = await repo.student.create({
     data: { displayName: BIND_STUDENT, avatar: "fox", classId: klass.id },
   });
-  const binding = await prisma.deviceBinding.create({
+  const binding = await repo.deviceBinding.create({
     data: { studentId: student.id, tokenHash: sha256Hex(DEVICE_TOKEN) },
   });
 
-  const pairingAssignment = await prisma.assignment.create({
+  const pairingAssignment = await repo.assignment.create({
     data: { activityId: pairing.id, studentId: student.id, difficulty: "NORMAL" },
   });
-  const countingAssignment = await prisma.assignment.create({
+  const countingAssignment = await repo.assignment.create({
     data: { activityId: counting.id, studentId: student.id, difficulty: "NORMAL" },
   });
 
@@ -111,5 +111,5 @@ run()
     process.exitCode = 1;
   })
   .finally(async () => {
-    await prisma.$disconnect();
+    await closeDatabase();
   });

@@ -16,8 +16,8 @@ import type {
 import { PuzzleBoard } from "./puzzle-board";
 import { playCheer, playCorrect, playWrong, unlockAudio } from "@/lib/feedback-audio";
 import { cacheActivityContent, getCachedActivityContent } from "@/lib/offline/cache";
-import { queueResult, raiseLocalBest } from "@/lib/offline/queue";
-import { syncPendingResults } from "@/lib/offline/sync";
+import { queueResult, raiseLocalBest, syncStateOf, type SyncState } from "@/lib/offline/queue";
+import { syncNow, syncPendingResults, uploadResult } from "@/lib/offline/sync";
 import {
   buildSpeechPlan,
   playPrerecorded,
@@ -31,11 +31,47 @@ import {
   clearStoredSession,
   getStoredSession,
   studentFetch,
+  type StudentSession,
 } from "@/lib/session/student-session";
+import { Hand, Icon, PlayIcon, Star, type IconName } from "../../../components/icons";
+import MorphButton from "../../../components/morph-button";
+import PathProgress from "../../../components/path-progress";
+import { BackButton, PageLoading } from "../../../components/student-header";
+import Swatch from "../../../components/swatch";
+import { useLive } from "../../../components/sync-status";
 
 registerBuiltInEngines();
 
-const CONFETTI_COLORS = ["#fbbf24", "#34d399", "#60a5fa", "#f472b6", "#a78bfa", "#f97316"];
+/** How long a right answer stays on screen before the next question. */
+const CELEBRATE_MS = 1300;
+const SPARKS = Array.from({ length: 8 }, (_, index) => {
+  const angle = (index / 8) * Math.PI * 2;
+  return { "--dx": `${Math.round(Math.cos(angle) * 120)}px`, "--dy": `${Math.round(Math.sin(angle) * 100)}px` };
+});
+const PETALS = ["#ffc640", "#8cc9a8", "#8fbcd6", "#e6a6bf", "#b9a4da"];
+
+/** The first line of help, in words an adult can read out loud. */
+const TASK: Record<string, { icon: IconName; text: string; hint: string }> = {
+  image: { icon: "COGNITIVE", text: "Look, then tap the match", hint: "Look at the big picture" },
+  listen: { icon: "speaker", text: "Listen, then tap", hint: "Listen again, then choose" },
+  count: { icon: "NUMERACY", text: "Count, then tap the number", hint: "Count the pictures again" },
+  swatch: { icon: "COGNITIVE", text: "Find the same colour", hint: "Look at the big colour" },
+  puzzle: { icon: "COGNITIVE", text: "Put the picture together", hint: "Look where this piece fits" },
+};
+
+const SAVE_LOOK: Record<SyncState, { icon: IconName; text: string; className: string }> = {
+  Synced: { icon: "cloudCheck", text: "Synced. Your stars are saved.", className: "text-leaf-deep" },
+  "Pending Sync": {
+    icon: "cloudWait",
+    text: "Pending Sync. Your stars are safe on this tablet.",
+    className: "text-soft",
+  },
+  "Sync Failed": {
+    icon: "cloudAlert",
+    text: "Sync Failed. Please show your teacher.",
+    className: "text-clay",
+  },
+};
 
 /**
  * Activity player (T4.3): a generic shell driven entirely by the engine
@@ -47,6 +83,7 @@ export default function ActivityPlayerPage() {
   const params = useParams<{ assignmentId: string }>();
   const assignmentId = params.assignmentId;
 
+  const [student, setStudent] = useState<StudentSession["student"] | null>(null);
   const [content, setContent] = useState<EngineContent | null>(null);
   const [runner, setRunner] = useState<EngineRunner | null>(null);
   const [status, setStatus] = useState<"loading" | "error" | "ready">("loading");
@@ -54,11 +91,12 @@ export default function ActivityPlayerPage() {
   const [feedback, setFeedback] = useState<EngineFeedback | null>(null);
   const [chosenId, setChosenId] = useState<string | null>(null);
   const [result, setResult] = useState<EngineResult | null>(null);
-  const [saveState, setSaveState] = useState<"idle" | "saving" | "saved" | "queued" | "failed">(
-    "idle",
-  );
+  const [savedId, setSavedId] = useState<string | null>(null);
+  /** Set only when this browser cannot store the run and the upload failed. */
+  const [lost, setLost] = useState(false);
   const [speechNotice, setSpeechNotice] = useState<string | null>(null);
-  const [burstKey, setBurstKey] = useState(0);
+  /** The answered question, kept on screen while its right answer is praised. */
+  const [held, setHeld] = useState<EngineView | null>(null);
 
   const timer = useRef<number | null>(null);
   const startedAt = useRef<number>(Date.now());
@@ -74,6 +112,7 @@ export default function ActivityPlayerPage() {
       router.replace("/");
       return;
     }
+    setStudent(session.student);
 
     let cancelled = false;
     void (async () => {
@@ -143,13 +182,13 @@ export default function ActivityPlayerPage() {
       if (!content) return;
       const session = getStoredSession();
       if (!session) {
-        setSaveState("failed");
+        setLost(true);
         return;
       }
       // One UUID per completion: retries reuse it, so the server dedupes and
       // the append-only log never grows a second row for the same run.
       if (!resultId.current) resultId.current = crypto.randomUUID();
-      const queued = {
+      const run = {
         id: resultId.current,
         assignmentId,
         activityRevision: content.revision,
@@ -159,33 +198,32 @@ export default function ActivityPlayerPage() {
         completedAt: new Date().toISOString(),
       };
 
-      setSaveState("saving");
-      // Durable first: the run is stored locally even if the network dies
-      // mid-upload, and a closed app keeps it for the next sync (T7.2/T7.3).
+      // Durable first: the run is stored on the tablet even if the network
+      // dies mid-upload, and a closed app keeps it for later (T7.2/T7.3).
+      let stored = false;
       try {
-        await queueResult(queued);
+        stored = await queueResult(run);
         await raiseLocalBest(assignmentId, summary.stars);
       } catch {
-        // IndexedDB blocked: fall back to the direct upload below.
+        // Storage blocked: fall back to one direct upload below.
       }
 
-      if (!session.token) {
-        setSaveState("queued");
+      if (stored) {
+        setSavedId(run.id);
+        const immediate = session.token && navigator.onLine ? run.id : undefined;
+        const outcome = await syncPendingResults(immediate).catch(() => null);
+        if (outcome?.status === "unbound") {
+          clearStoredSession();
+          router.replace("/");
+        }
         return;
       }
 
-      try {
-        const outcome = await syncPendingResults();
-        if (outcome.status === "unbound") {
-          clearStoredSession();
-          router.replace("/");
-          return;
-        }
-        if (outcome.synced > 0 || outcome.remaining === 0) setSaveState("saved");
-        else setSaveState("queued");
-      } catch {
-        setSaveState("queued");
-      }
+      const response = session.token
+        ? await uploadResult(session.token, run, "ONLINE").catch(() => null)
+        : null;
+      if (response?.ok) setSavedId(run.id);
+      else setLost(true);
     },
     [assignmentId, content, router],
   );
@@ -244,45 +282,50 @@ export default function ActivityPlayerPage() {
 
   const takeTurn = useCallback(
     (answer: EngineAnswer, chosen: string) => {
-      if (!runner || result) return;
+      if (!runner || result || held) return;
       unlockAudio();
       hasInteracted.current = true;
       stopSpeech();
+      const before = runner.view();
       const turn = runner.answer(answer);
       setRunner(turn.runner);
       setChosenId(chosen);
 
-      if (turn.finished) {
-        setFeedback(null);
-        const summary = turn.runner.summarize();
-        setResult(summary);
-        resultId.current = null;
-        void submitResult(summary);
-        if (turn.feedback.outcome === "correct") playCorrect();
-        playCheer();
+      setFeedback(turn.feedback);
+      if (timer.current !== null) window.clearTimeout(timer.current);
+
+      if (turn.feedback.outcome !== "correct") {
+        playWrong();
+        timer.current = window.setTimeout(() => {
+          setFeedback(null);
+          setChosenId(null);
+        }, 900);
         return;
       }
 
-      setFeedback(turn.feedback);
-      if (turn.feedback.outcome === "correct") {
-        playCorrect();
-        setBurstKey((key) => key + 1);
-      } else {
-        playWrong();
+      playCorrect();
+      const summary = turn.finished ? turn.runner.summarize() : null;
+      if (summary) {
+        resultId.current = null;
+        void submitResult(summary);
       }
-
-      if (timer.current !== null) window.clearTimeout(timer.current);
-      // A correct answer keeps the star burst on screen a little longer so a
-      // child actually notices the celebration before the next question.
+      // A puzzle piece simply lands; a whole question is worth a pause.
+      const shown = answeredView(before, answer);
+      if (shown) setHeld(shown);
       timer.current = window.setTimeout(
         () => {
+          setHeld(null);
           setFeedback(null);
           setChosenId(null);
+          if (summary) {
+            setResult(summary);
+            playCheer();
+          }
         },
-        turn.feedback.outcome === "correct" ? 1700 : 900,
+        shown ? CELEBRATE_MS : 500,
       );
     },
-    [result, runner, submitResult],
+    [held, result, runner, submitResult],
   );
 
   const choose = useCallback(
@@ -302,7 +345,9 @@ export default function ActivityPlayerPage() {
     setResult(null);
     setFeedback(null);
     setChosenId(null);
-    setSaveState("idle");
+    setSavedId(null);
+    setLost(false);
+    setHeld(null);
     setSpeechNotice(null);
     spokenQuestion.current = "";
     resultId.current = null;
@@ -316,7 +361,7 @@ export default function ActivityPlayerPage() {
   // Read each new listening prompt aloud once the child has tapped anything
   // (the first tap unlocks audio in every browser we support).
   useEffect(() => {
-    if (!viewModel || result || status !== "ready") return;
+    if (!viewModel || held || result || status !== "ready") return;
     if (viewModel.promptMode !== "listen" || !hasInteracted.current) return;
     const key = `${viewModel.progress.index}:${viewModel.promptEn ?? ""}`;
     if (spokenQuestion.current === key) return;
@@ -325,390 +370,385 @@ export default function ActivityPlayerPage() {
       void speakPrompt(viewModel);
     }, 420);
     return () => window.clearTimeout(handle);
-  }, [status, result, viewModel, speakPrompt]);
+  }, [status, held, result, viewModel, speakPrompt]);
 
   useEffect(() => {
+    // Create the audio graph while the questions load. On gesture-gated
+    // tablets the answer handler also resumes a suspended context.
+    unlockAudio();
     prepareSpeech();
   }, []);
 
   useEffect(() => () => stopSpeech(), []);
 
   // Switch-access / keyboard users: land on the first option of each question.
+  const questionKey = held ? null : viewModel?.progress.index;
   useEffect(() => {
-    if (status !== "ready" || result || !viewModel) return;
-    firstOptionRef.current?.focus();
-  }, [status, result, viewModel]);
+    if (status !== "ready" || result || questionKey == null) return;
+    firstOptionRef.current?.focus({ preventScroll: true });
+  }, [status, result, questionKey]);
+
+  const saveState = useLive(
+    async () => (savedId ? await syncStateOf(savedId) : null),
+    savedId ?? "",
+  );
 
   useEffect(() => {
     if (result) replayRef.current?.focus();
   }, [result]);
 
-  if (status === "loading") {
+  if (status === "loading") return <PageLoading />;
+
+  if (status === "error" || !runner || !student) {
     return (
-      <main className="bp-sky-page flex min-h-screen items-center justify-center">
-        <p className="text-2xl font-bold text-slate-700">Getting ready…</p>
+      <main className="bp-page flex items-center justify-center p-6">
+        <div className="bp-card flex max-w-xl flex-col items-center gap-6 p-10 text-center">
+          <Icon name="tablet" className="h-20 w-20 text-lake" />
+          <p className="text-2xl font-semibold">{message}</p>
+          <MorphButton onClick={() => router.push("/home/activities")}>
+            Back to my activities
+          </MorphButton>
+        </div>
       </main>
     );
   }
 
-  if (status === "error" || !runner) {
-    return (
-      <main className="bp-sky-page flex min-h-screen flex-col items-center justify-center gap-8 p-8 text-center">
-        <span className="text-6xl" aria-hidden>
-          🧭
-        </span>
-        <p className="max-w-md text-xl font-semibold text-slate-700">{message}</p>
-        <button
-          type="button"
-          onClick={() => router.push("/home/activities")}
-          className="min-h-20 rounded-3xl bg-sky-600 px-10 text-xl font-bold text-white shadow-lg active:scale-95"
-        >
-          Back to my activities
-        </button>
-      </main>
-    );
-  }
-
-  const view = viewModel ?? runner.view();
-  const total = view.progress.total;
+  const view = held ?? viewModel ?? runner.view();
+  const { index, total } = view.progress;
+  const praised = feedback?.outcome === "correct";
+  const hintLevel = held ? 0 : view.hintLevel;
+  const task = TASK[view.kind === "puzzle-board" ? "puzzle" : (view.promptMode ?? "image")];
 
   return (
-    <main className="bp-sky-page relative flex min-h-screen flex-col gap-4 p-4 md:gap-6 md:p-8">
+    <main className="bp-page bp-player flex flex-col gap-4 px-4 py-4 sm:px-8 sm:py-6">
       <p className="sr-only" role="status" aria-live="polite">
         {result
           ? "Activity complete"
           : feedback
-            ? feedback.outcome === "correct"
+            ? praised
               ? "Correct"
               : "Not quite. Try again."
-            : `Question ${view.progress.index} of ${total}`}
+            : `Question ${index} of ${total}`}
       </p>
 
-      <header className="flex items-center justify-between">
-        <button
-          type="button"
-          onClick={() => router.push("/home/activities")}
-          aria-label="Back to my activities"
-          className="flex min-h-16 min-w-16 items-center justify-center rounded-full bg-white/90 text-3xl text-slate-700 shadow active:scale-95"
-        >
-          <span aria-hidden>←</span>
-        </button>
-
-        <div className="flex items-center gap-2" aria-label={`Question ${view.progress.index} of ${total}`}>
-          {Array.from({ length: total }).map((_, index) => (
-            <span
-              key={index}
-              className={`h-4 w-4 rounded-full ${
-                index < view.progress.index ? "bg-amber-400" : "bg-slate-300/70"
-              }`}
-            />
-          ))}
-        </div>
-
-        <span className="min-w-16" />
-      </header>
-
-      {view.kind === "puzzle-board" && view.puzzle && (
-        <PuzzleBoard
-          view={view.puzzle}
-          hintLevel={view.hintLevel}
-          chosenPieceId={chosenId}
-          feedbackOutcome={feedback?.outcome ?? null}
-          disabled={Boolean(result)}
-          onPlace={placePiece}
-        />
-      )}
-
-      {view.kind !== "puzzle-board" && (
+      {!result && (
         <>
-      {/* Prompt card: picture to match, a speaker to listen to, or objects to count. */}
-      <section
-        className={`relative flex items-center justify-center rounded-[2rem] bg-white p-6 shadow-xl shadow-sky-900/10 transition ${
-          view.hintLevel === 1 ? "ring-8 ring-amber-300 ring-offset-4" : ""
-        }`}
-      >
-        {view.promptMode === "listen" ? (
-          <div className="flex flex-col items-center gap-3">
-            <button
-              type="button"
-              onClick={() => {
-                unlockAudio();
-                void speakPrompt(view);
-              }}
-              aria-label="Play the word"
-              className="flex min-h-44 min-w-44 items-center justify-center rounded-full bg-gradient-to-br from-sky-400 to-sky-600 text-white shadow-lg shadow-sky-900/20 transition active:scale-95 md:min-h-52 md:min-w-52"
-            >
-              <span className="text-7xl md:text-8xl" aria-hidden>
-                🔊
-              </span>
-            </button>
-            <span className="text-lg font-bold text-slate-500">Tap to listen</span>
-            {speechNotice && (
-              <p className="max-w-xs text-center text-sm font-semibold text-amber-700" aria-live="polite">
-                {speechNotice}
-              </p>
-            )}
-          </div>
-        ) : view.promptMode === "count" ? (
-          <div
-            className="flex max-w-md flex-wrap items-center justify-center gap-2 md:gap-3"
-            role="img"
-            aria-label={`${view.promptCount ?? 0} objects to count`}
+          <header className="mx-auto flex w-full max-w-5xl items-center gap-5">
+            <BackButton href="/home/activities" />
+            <PathProgress
+              done={held ? index : index - 1}
+              total={total}
+              avatar={student.avatar}
+              photoUrl={student.photoUrl}
+            />
+          </header>
+
+          {/* One line says what to do. It turns into help or praise in place, so
+              the eye always knows where to look and nothing on the page jumps. */}
+          <p
+            key={praised ? "praise" : `hint-${hintLevel}`}
+            className={`bp-instruction mx-auto flex min-h-14 items-center gap-3 rounded-full px-6 text-center text-xl font-semibold ${
+              praised ? "bg-leaf text-white" : hintLevel > 0 ? "bg-sun" : "bg-white text-lake-deep"
+            }`}
           >
-            {view.promptImageUrl ? (
-              Array.from({ length: view.promptCount ?? 0 }).map((_, index) => (
-                <NextImage
-                  key={index}
-                  src={view.promptImageUrl as string}
-                  alt=""
-                  width={96}
-                  height={96}
-                  unoptimized
-                  className="h-16 w-16 object-contain md:h-20 md:w-20"
-                  priority
-                />
-              ))
-            ) : (
-              <span className="text-8xl" aria-hidden>
-                🔢
-              </span>
-            )}
-          </div>
-        ) : view.promptImageUrl ? (
-          <NextImage
-            src={view.promptImageUrl}
-            alt={view.promptEn ?? "Find the matching picture"}
-            width={240}
-            height={240}
-            unoptimized
-            className="h-44 w-44 object-contain md:h-56 md:w-56"
-            priority
-          />
-        ) : (
-          <span className="text-8xl" aria-hidden>
-            🖼️
-          </span>
-        )}
+            <Icon name={praised ? "check" : hintLevel > 0 ? "bulb" : task.icon} className="h-7 w-7" />
+            {praised
+              ? "Great!"
+              : hintLevel === 0
+                ? task.text
+                : hintLevel === 1
+                  ? task.hint
+                  : hintLevel === 2
+                    ? "Look for the glowing one"
+                    : "Let’s do this one together"}
+          </p>
 
-        {view.promptMode !== "listen" && view.promptEn && (
-          <button
-            type="button"
-            onClick={() => {
-              unlockAudio();
-              void speakOption(view.promptEn);
-            }}
-            aria-label="Hear the word"
-            className="absolute right-4 top-4 flex h-12 w-12 items-center justify-center rounded-full bg-sky-100 text-2xl text-sky-700 shadow-sm transition active:scale-90"
-          >
-            <span aria-hidden>🔊</span>
-          </button>
-        )}
-      </section>
-
-      <section
-        className={`grid flex-1 content-center gap-4 md:gap-6 ${
-          view.columns === 2 ? "grid-cols-2" : "grid-cols-2 md:grid-cols-3"
-        }`}
-      >
-        {view.options.map((option, index) => {
-          const isChosen = chosenId === option.id;
-          const chosenCorrect = isChosen && feedback?.outcome === "correct";
-          const chosenWrong = isChosen && feedback?.outcome === "incorrect";
-          const hinted = view.hintedOptionId === option.id;
-          const isNumber = Boolean(option.label && /^\d+$/.test(option.label));
-          const isWord = Boolean(
-            option.label && !isNumber && /^[A-Za-z0-9\s'-]+$/.test(option.label),
-          );
-
-          return (
+          {view.kind === "puzzle-board" && view.puzzle ? (
+            <PuzzleBoard
+              view={view.puzzle}
+              hintLevel={hintLevel}
+              chosenPieceId={chosenId}
+              feedbackOutcome={feedback?.outcome ?? null}
+              disabled={Boolean(result || held)}
+              onPlace={placePiece}
+            />
+          ) : (
             <div
-              key={option.id}
-              className={`relative flex min-h-40 flex-col rounded-[1.75rem] bg-white shadow-lg shadow-sky-900/10 transition ${
-                chosenCorrect ? "scale-105 bg-emerald-50 ring-8 ring-emerald-400" : ""
-              } ${chosenWrong ? "animate-wiggle bg-rose-50 ring-8 ring-rose-300" : ""} ${
-                !chosenCorrect && !chosenWrong && hinted
-                  ? `${view.hintLevel >= 3 ? "ring-8 ring-amber-400" : "animate-glow"} bg-amber-50`
-                  : ""
-              }`}
+              key={index}
+              className="bp-question mx-auto flex w-full max-w-4xl flex-1 flex-col justify-center gap-6"
             >
-              <button
-                ref={index === 0 ? firstOptionRef : undefined}
-                type="button"
-                onClick={() => choose(option.id)}
-                aria-label={option.ariaLabel}
-                className="flex min-h-40 w-full flex-1 flex-col items-center justify-center gap-2 rounded-[1.75rem] p-4 transition active:scale-95"
+              {/* The question: a picture, a colour, objects to count or a sound. */}
+              <section
+                className={`bp-card bp-prompt relative mx-auto flex min-h-52 w-full max-w-xl items-center justify-center p-6 sm:min-h-60 ${
+                  hintLevel === 1 ? "bp-hint" : ""
+                }`}
               >
-                {option.imageUrl ? (
-                  <NextImage
-                    src={option.imageUrl}
-                    alt=""
-                    width={128}
-                    height={128}
-                    unoptimized
-                    className="h-24 w-24 object-contain md:h-28 md:w-28"
-                  />
-                ) : isNumber ? (
-                  <span className="text-7xl font-extrabold text-sky-700 md:text-8xl" aria-hidden>
-                    {option.label}
-                  </span>
-                ) : isWord ? (
-                  <span
-                    className="max-w-full break-words px-1 text-center text-2xl font-extrabold tracking-wide text-sky-800 md:text-3xl"
-                    aria-hidden
+                {view.promptMode === "listen" ? (
+                  <div className="flex flex-col items-center gap-3">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        unlockAudio();
+                        void speakPrompt(view);
+                      }}
+                      aria-label="Play the word"
+                      className="bp-press bp-breathe flex h-40 w-40 items-center justify-center rounded-full bg-lake text-white [--edge:var(--color-lake-deep)] sm:h-44 sm:w-44"
+                    >
+                      <Icon name="speaker" className="h-24 w-24" />
+                    </button>
+                    {(speechNotice || view.promptEn?.includes(" ")) && (
+                      <p className="max-w-sm text-center text-xl font-semibold">{view.promptEn}</p>
+                    )}
+                    {speechNotice && (
+                      <p className="max-w-xs text-center text-base text-soft" aria-live="polite">
+                        {speechNotice}
+                      </p>
+                    )}
+                  </div>
+                ) : view.promptMode === "count" ? (
+                  <div
+                    className="bp-count flex w-full max-w-md flex-wrap items-center justify-center gap-3"
+                    role="img"
+                    aria-label={`${view.promptCount ?? 0} objects to count`}
                   >
-                    {option.label}
+                    {view.promptImageUrl &&
+                      Array.from({ length: view.promptCount ?? 0 }).map((_, item) => (
+                        <NextImage
+                          key={item}
+                          src={view.promptImageUrl as string}
+                          alt=""
+                          width={96}
+                          height={96}
+                          unoptimized
+                          priority
+                          style={{ "--i": item * 140 } as CSSProperties}
+                          className="bp-pop h-16 w-16 object-contain sm:h-20 sm:w-20"
+                        />
+                      ))}
+                  </div>
+                ) : view.promptMode === "swatch" && view.promptSwatch ? (
+                  <span role="img" aria-label={view.promptSwatch.name}>
+                    <Swatch swatch={view.promptSwatch} className="h-44 w-44 sm:h-48 sm:w-48" />
                   </span>
+                ) : view.promptImageUrl && view.promptEn?.endsWith("?") ? (
+                  <div className="bp-task-card">
+                    <NextImage src={view.promptImageUrl} alt="" width={240} height={240} unoptimized priority />
+                    <p>{view.promptEn}</p>
+                  </div>
+                ) : view.promptImageUrl ? (
+                  <NextImage
+                    src={view.promptImageUrl}
+                    alt={view.promptEn ?? "Find the matching picture"}
+                    width={240}
+                    height={240}
+                    unoptimized
+                    priority
+                    className="h-44 w-44 object-contain sm:h-52 sm:w-52"
+                  />
                 ) : (
-                  <span className="text-5xl" aria-hidden>
-                    {option.label ?? "❓"}
-                  </span>
+                  <span className="text-5xl font-bold sm:text-6xl">{view.promptEn}</span>
                 )}
-              </button>
 
-              {option.speechText && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    unlockAudio();
-                    void speakOption(option.speechText);
-                  }}
-                  aria-label={`Hear ${option.speechText}`}
-                  className="absolute right-2 top-2 flex h-11 w-11 items-center justify-center rounded-full bg-sky-100/90 text-xl text-sky-700 shadow-sm transition active:scale-90"
-                >
-                  <span aria-hidden>🔊</span>
-                </button>
-              )}
+                {view.promptMode !== "listen" && view.promptEn && (
+                  <SpeakButton label="Hear the word" onClick={() => void speakOption(view.promptEn)} />
+                )}
+              </section>
+
+              {/* The answers. */}
+              <section
+                aria-label="Answers"
+                className={`bp-answers grid gap-4 sm:gap-6 ${
+                  view.options.length === 3 ? "grid-cols-2 sm:grid-cols-3" : "grid-cols-2"
+                }`}
+              >
+                {view.options.map((option, position) => {
+                  const isChosen = chosenId === option.id;
+                  const right = isChosen && praised;
+                  const wrong = isChosen && feedback?.outcome === "incorrect";
+                  const hinted = hintLevel >= 2 && view.hintedOptionId === option.id;
+                  // Help by making the other answers quieter, never by adding noise.
+                  const faded = (praised && !isChosen) || (hintLevel >= 2 && !hinted);
+
+                  return (
+                    <div
+                      key={option.id}
+                      style={{ "--i": position } as CSSProperties}
+                      className={`relative ${option.speechText ? "bp-has-speech" : ""} transition-[opacity,transform] duration-300 ${
+                        faded ? "opacity-35" : ""
+                      } ${right ? "z-10 scale-105" : ""} ${feedback || hintLevel ? "" : "bp-nudge"}`}
+                    >
+                      <button
+                        ref={position === 0 ? firstOptionRef : undefined}
+                        type="button"
+                        onClick={() => choose(option.id)}
+                        aria-label={option.ariaLabel}
+                        className={`bp-press flex min-h-44 w-full flex-col items-center justify-center gap-2 rounded-[2rem] border-[6px] bg-white p-4 sm:min-h-52 ${
+                          right
+                            ? "border-leaf"
+                            : wrong
+                              ? "bp-sway border-line bg-mist"
+                              : hinted
+                                ? "bp-hint border-white"
+                                : "border-white"
+                        }`}
+                      >
+                        {option.swatch ? (
+                          <>
+                            <Swatch swatch={option.swatch} className="h-28 w-28 sm:h-32 sm:w-32" />
+                            <span className="text-xl font-semibold capitalize" aria-hidden>
+                              {option.label}
+                            </span>
+                          </>
+                        ) : option.imageUrl ? (
+                          <NextImage
+                            src={option.imageUrl}
+                            alt=""
+                            width={144}
+                            height={144}
+                            unoptimized
+                            className="h-28 w-28 object-contain sm:h-36 sm:w-36"
+                          />
+                        ) : (
+                          <span
+                            aria-hidden
+                            className={`max-w-full break-words text-center font-bold ${
+                              (option.label ?? "").length <= 2
+                                ? "text-7xl sm:text-8xl"
+                                : (option.label ?? "").length > 6 ? "text-lg sm:text-2xl" : "text-2xl sm:text-4xl"
+                            }`}
+                          >
+                            {option.label}
+                          </span>
+                        )}
+                      </button>
+
+                      {option.speechText && !right && (
+                        <SpeakButton
+                          label={`Hear ${option.speechText}`}
+                          onClick={() => void speakOption(option.speechText)}
+                        />
+                      )}
+
+                      {right && (
+                        <span className="pointer-events-none absolute inset-0" aria-hidden>
+                          <span className="bp-pop absolute -right-3 -top-3 flex h-16 w-16 items-center justify-center rounded-full bg-leaf text-white">
+                            <Icon name="check" className="h-11 w-11" />
+                          </span>
+                          {SPARKS.map((spark, key) => (
+                            <span
+                              key={key}
+                              className="bp-spark absolute left-1/2 top-1/2"
+                              style={spark as CSSProperties}
+                            >
+                              <Star className="h-8 w-8" />
+                            </span>
+                          ))}
+                        </span>
+                      )}
+
+                      {hinted && hintLevel === 3 && (
+                        <Hand className="bp-hand pointer-events-none absolute -bottom-6 right-2 h-20 w-20" />
+                      )}
+                    </div>
+                  );
+                })}
+              </section>
             </div>
-          );
-        })}
-      </section>
+          )}
         </>
       )}
 
-      {view.hintLevel > 0 && !result && (
-        <p className="pb-2 text-center text-lg font-semibold text-amber-600" aria-live="polite">
-          <span aria-hidden>💡</span>{" "}
-          {view.hintLevel === 1
-            ? view.kind === "puzzle-board"
-              ? "Look at the picture and find where this piece goes"
-              : view.promptMode === "listen"
-                ? "Listen again, then choose"
-                : view.promptMode === "count"
-                  ? "Count the pictures again"
-                  : "Look at the big picture"
-            : view.hintLevel === 2
-              ? view.kind === "puzzle-board"
-                ? "This piece belongs here — look!"
-                : "One of these matches — look!"
-              : "Let's try this one together"}
-        </p>
-      )}
-
-      {/* Winning effect: a burst of stars around the chosen card on every
-          correct answer, before the next question appears. */}
-      {feedback?.outcome === "correct" && !result && (
-        <div
-          key={burstKey}
-          className="pointer-events-none fixed inset-0 z-30 flex items-center justify-center overflow-hidden"
-          aria-hidden
-        >
-          <span className="animate-cheer text-5xl font-extrabold text-emerald-600 drop-shadow md:text-6xl">
-            Great!
-          </span>
-          {Array.from({ length: 12 }).map((_, index) => {
-            const angle = (index / 12) * Math.PI * 2;
-            const style = {
-              "--dx": `${Math.round(Math.cos(angle) * 160)}px`,
-              "--dy": `${Math.round(Math.sin(angle) * 140)}px`,
-            } as CSSProperties;
-            return (
-              <span
-                key={index}
-                className="animate-burst absolute left-1/2 top-1/2 text-4xl"
-                style={{ ...style, animationDelay: `${index * 18}ms` }}
-              >
-                {["⭐", "🎉", "✨"][index % 3]}
-              </span>
-            );
-          })}
-        </div>
-      )}
-
       {result && (
-        <div className="fixed inset-0 z-20 flex items-center justify-center bg-slate-900/45 p-6 backdrop-blur-sm">
-          {/* Celebration (F5): every completion, including replays, gets confetti. */}
+        <div className="bp-overlay bp-completion fixed inset-0 z-20 flex items-center justify-center overflow-y-auto p-4">
           <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden>
-            {Array.from({ length: 18 }).map((_, index) => (
+            {Array.from({ length: 14 }).map((_, petal) => (
               <span
-                key={index}
-                className="animate-confetti absolute top-0 block h-3 w-3 rounded-sm"
-                style={{
-                  left: `${(index * 53) % 100}%`,
-                  backgroundColor: CONFETTI_COLORS[index % CONFETTI_COLORS.length],
-                  animationDelay: `${(index % 7) * 70}ms`,
-                }}
+                key={petal}
+                className="bp-petal absolute top-0 h-5 w-5 rounded-full rounded-tl-none"
+                style={
+                  {
+                    left: `${(petal * 37 + 6) % 100}%`,
+                    backgroundColor: PETALS[petal % PETALS.length],
+                    "--i": petal,
+                  } as CSSProperties
+                }
               />
             ))}
           </div>
+
           <div
             role="dialog"
             aria-modal="true"
             aria-labelledby="activity-complete-title"
-            className="animate-pop w-full max-w-md rounded-[2rem] bg-white p-8 text-center shadow-2xl"
+            className="bp-card bp-dialog relative my-auto flex w-full max-w-lg flex-col items-center gap-5 p-6 text-center sm:p-9"
           >
-            <p id="activity-complete-title" className="text-3xl font-extrabold text-slate-800">
-              Well done!
-            </p>
-            <div className="mt-5 flex items-center justify-center gap-3 text-6xl" aria-label={`${result.stars} stars`}>
+            <h1 id="activity-complete-title" className="max-w-full break-words text-3xl font-bold sm:text-4xl">
+              Well done, {student.displayName}!
+            </h1>
+            <div
+              className="flex items-end justify-center gap-2"
+              role="img"
+              aria-label={`${result.stars} of 3 stars`}
+            >
               {[1, 2, 3].map((star) => (
                 <span
                   key={star}
-                  className={`animate-pop ${star <= result.stars ? "" : "opacity-25 grayscale"}`}
-                  style={{ animationDelay: `${star * 150}ms` }}
-                  aria-hidden
+                  className={`bp-pop ${star === 2 ? "pb-5" : ""}`}
+                  style={{ "--i": star * 260 } as CSSProperties}
                 >
-                  ⭐
+                  <Star on={star <= result.stars} className={star === 2 ? "h-24 w-24 sm:h-32 sm:w-32" : "h-16 w-16 sm:h-24 sm:w-24"} />
                 </span>
               ))}
             </div>
-            <p className="mt-4 text-lg font-semibold text-slate-600">
-              {result.correctCount} of {result.totalItems} on your own
-            </p>
-            <p className="mt-2 min-h-6 text-sm font-semibold" aria-live="polite">
-              {saveState === "saving" && <span className="text-slate-400">Saving your stars…</span>}
-              {saveState === "saved" && <span className="text-emerald-600">Stars saved</span>}
-              {saveState === "queued" && (
-                <span className="text-amber-600">
-                  Saved on this tablet — stars add up when you are online
-                </span>
-              )}
-              {saveState === "failed" && (
+
+            <div className="min-h-12" aria-live="polite">
+              {lost ? (
                 <button
                   type="button"
                   onClick={() => {
+                    setLost(false);
                     void submitResult(result);
                   }}
-                  className="text-rose-600 underline underline-offset-2"
+                  className="bp-btn bp-btn-danger"
                 >
-                  Could not save — try again
+                  <Icon name="again" /> Not saved yet. Try again
                 </button>
+              ) : saveState ? (
+                <p
+                  className={`flex items-center justify-center gap-2 text-base font-medium ${SAVE_LOOK[saveState].className}`}
+                >
+                  <Icon name={SAVE_LOOK[saveState].icon} className="h-7 w-7" />
+                  {SAVE_LOOK[saveState].text}
+                  {saveState === "Sync Failed" && (
+                    <button
+                      type="button"
+                      onClick={() => void syncNow().catch(() => undefined)}
+                      className="bp-btn"
+                    >
+                      Try again
+                    </button>
+                  )}
+                </p>
+              ) : (
+                <p className="text-base text-soft">Saving your stars…</p>
               )}
-            </p>
-            <div className="mt-5 flex flex-col gap-3">
+            </div>
+
+            <div className="flex w-full flex-col gap-4 sm:flex-row-reverse">
               <button
                 ref={replayRef}
                 type="button"
-                onClick={replay}
-                className="min-h-20 rounded-3xl bg-amber-400 px-8 text-xl font-bold text-slate-900 shadow active:scale-95"
+                onClick={() => router.push("/home/activities")}
+                className="bp-press flex min-h-20 flex-1 items-center justify-center gap-3 rounded-full bg-sun text-2xl font-semibold [--edge:var(--color-sun-deep)]"
               >
-                Play again
+                <PlayIcon className="h-7 w-7" /> Next
               </button>
               <button
                 type="button"
-                onClick={() => router.push("/home")}
-                className="min-h-20 rounded-3xl bg-sky-600 px-8 text-xl font-bold text-white shadow active:scale-95"
+                onClick={replay}
+                className="bp-press flex min-h-20 flex-1 items-center justify-center gap-3 rounded-full bg-lake-wash text-2xl font-semibold text-lake-deep [--edge:#b3d3da]"
               >
-                All done
+                <Icon name="again" className="h-8 w-8" /> Again
               </button>
             </div>
           </div>
@@ -716,4 +756,37 @@ export default function ActivityPlayerPage() {
       )}
     </main>
   );
+}
+
+function SpeakButton({ label, onClick }: { label: string; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={label}
+      className="absolute right-2 top-2 flex h-14 w-14 items-center justify-center rounded-full bg-lake-wash text-lake transition-transform active:scale-90"
+    >
+      <Icon name="speaker" className="h-8 w-8" />
+    </button>
+  );
+}
+
+/**
+ * The question exactly as it was answered: a choice stays as it is, a puzzle
+ * shows its last piece in place. Null while a puzzle still has pieces left.
+ */
+function answeredView(before: EngineView, answer: EngineAnswer): EngineView | null {
+  if (!before.puzzle) return before;
+  const pieces = before.puzzle.pieces.filter((piece) => piece.id !== answer.optionId);
+  if (pieces.length > 0) return null;
+  return {
+    ...before,
+    puzzle: {
+      ...before.puzzle,
+      pieces,
+      slots: before.puzzle.slots.map((slot) =>
+        slot.index === answer.slotIndex ? { ...slot, pieceId: answer.optionId } : slot,
+      ),
+    },
+  };
 }

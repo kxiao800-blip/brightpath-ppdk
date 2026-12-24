@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, describe, expect, it } from "vitest";
 import "../helpers/load-env";
-import { prisma } from "@/lib/db";
+import { closeDatabase, repo } from "@/lib/repositories";
 import { loginStaff } from "@/lib/services/auth";
 import {
   createTeacher,
@@ -28,8 +28,8 @@ const NEW_TEACHER = {
 };
 
 afterAll(async () => {
-  await prisma.user.deleteMany({ where: { id: { in: createdUserIds } } });
-  await prisma.$disconnect();
+  await repo.user.deleteMany({ where: { id: { in: createdUserIds } } });
+  await closeDatabase();
 });
 
 describe("admin-only boundary", () => {

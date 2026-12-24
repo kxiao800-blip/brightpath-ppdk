@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createHash } from "node:crypto";
 import "../helpers/load-env";
-import { prisma } from "@/lib/db";
+import { closeDatabase, repo } from "@/lib/repositories";
 import {
   confirmBinding,
   listClassStudents,
@@ -10,7 +10,7 @@ import {
 } from "@/lib/services/binding";
 
 /**
- * M3 integration tests against the real Neon database:
+ * M3 integration tests against the real Oracle database:
  * binding flow T3.2, second-instance rejection T3.6, and session
  * resolution T3.3 including the unbind-invalidation acceptance case.
  *
@@ -36,7 +36,7 @@ let raviId = "";
 const studentIds: string[] = [];
 
 beforeAll(async () => {
-  const klass = await prisma.class.create({
+  const klass = await repo.learningClass.create({
     data: { name: "Binding Test Class", classCode: TEST_CODE },
   });
   classId = klass.id;
@@ -46,7 +46,7 @@ beforeAll(async () => {
     ["Bind Kid C", "fox"],
     ["Bind Kid D", "owl"],
   ] as const) {
-    const student = await prisma.student.create({
+    const student = await repo.student.create({
       data: { displayName: name, avatar, classId },
     });
     studentIds.push(student.id);
@@ -54,11 +54,11 @@ beforeAll(async () => {
     if (name === "Bind Kid B") mayaId = student.id;
   }
 
-  const other = await prisma.class.create({
+  const other = await repo.learningClass.create({
     data: { name: "Binding Other Class", classCode: OTHER_CODE },
   });
   otherClassId = other.id;
-  const stranger = await prisma.student.create({
+  const stranger = await repo.student.create({
     data: { displayName: "Bind Kid Z", avatar: "lion", classId: other.id },
   });
   raviId = stranger.id;
@@ -67,18 +67,18 @@ beforeAll(async () => {
 
 beforeEach(async () => {
   // Clean only bindings owned by this suite's students.
-  await prisma.deviceBinding.deleteMany({
+  await repo.deviceBinding.deleteMany({
     where: { studentId: { in: studentIds } },
   });
 });
 
 afterAll(async () => {
-  await prisma.deviceBinding.deleteMany({
+  await repo.deviceBinding.deleteMany({
     where: { studentId: { in: studentIds } },
   });
-  await prisma.student.deleteMany({ where: { id: { in: studentIds } } });
-  await prisma.class.deleteMany({ where: { id: { in: [classId, otherClassId] } } });
-  await prisma.$disconnect();
+  await repo.student.deleteMany({ where: { id: { in: studentIds } } });
+  await repo.learningClass.deleteMany({ where: { id: { in: [classId, otherClassId] } } });
+  await closeDatabase();
 });
 
 describe("T3.2 step 1: class code -> avatar wall", () => {
@@ -134,7 +134,7 @@ describe("T3.2 step 2: teacher-confirmed binding", () => {
     });
 
     // DB row: ACTIVE with the hashed token (never the raw token).
-    const binding = await prisma.deviceBinding.findUnique({
+    const binding = await repo.deviceBinding.findUnique({
       where: { tokenHash: hash(token) },
     });
     expect(binding).not.toBeNull();
@@ -161,7 +161,7 @@ describe("T3.2 step 2: teacher-confirmed binding", () => {
     });
     expect(result).toEqual({ ok: false, status: 401, error: "Invalid teacher credentials" });
 
-    const bindings = await prisma.deviceBinding.findMany({
+    const bindings = await repo.deviceBinding.findMany({
       where: { studentId: mayaId },
     });
     expect(bindings).toHaveLength(0);
@@ -261,7 +261,7 @@ describe("T3.3: session resolution and unbind invalidation", () => {
       photoUrl: null,
     });
 
-    const binding = await prisma.deviceBinding.findUnique({
+    const binding = await repo.deviceBinding.findUnique({
       where: { tokenHash: hash(token) },
     });
     expect(binding?.lastSeenAt).not.toBeNull();
@@ -286,7 +286,7 @@ describe("T3.3: session resolution and unbind invalidation", () => {
     // Teacher-side unbind (either mode) — mirrors the M8 unbind service.
     // updateMany wraps in a transaction (unsupported in HTTP mode); single
     // row update by unique key instead.
-    await prisma.deviceBinding.update({
+    await repo.deviceBinding.update({
       where: { tokenHash: hash(token) },
       data: { status: "UNBOUND", unboundAt: new Date() },
     });
@@ -305,7 +305,7 @@ describe("T3.3: session resolution and unbind invalidation", () => {
       teacherEmail: TEACHER_OK.email,
       teacherPassword: TEACHER_OK.password,
     });
-    await prisma.deviceBinding.update({
+    await repo.deviceBinding.update({
       where: { tokenHash: hash(token) },
       data: { status: "UNBOUND", unboundAt: new Date() },
     });
@@ -324,7 +324,7 @@ describe("T3.3: session resolution and unbind invalidation", () => {
     if (resolved.ok) expect(resolved.data.studentId).toBe(mayaId);
 
     // Row reuse: still exactly one row for this token hash.
-    const rows = await prisma.deviceBinding.findMany({
+    const rows = await repo.deviceBinding.findMany({
       where: { tokenHash: hash(token) },
     });
     expect(rows).toHaveLength(1);

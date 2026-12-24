@@ -1,0 +1,3 @@
+{
+  "ignoreCommand": "test -z \"$ORACLE_CONNECT_STRING\" || test -z \"$ORACLE_USER\" || test -z \"$ORACLE_PASSWORD\""
+}

@@ -8,6 +8,7 @@ import {
   getStaffSession,
   type StaffSession,
 } from "@/lib/staff-session";
+import StaffLoading from "@/app/components/staff-loading";
 
 /**
  * Class management (T2.2, PRD F11): list classes with their student counts
@@ -162,45 +163,46 @@ export default function ClassesPage() {
   }
 
   if (!staff) {
-    return (
-      <section className="mx-auto max-w-2xl rounded-3xl bg-white p-8 text-center shadow">
-        <p className="text-lg font-semibold text-slate-700">Loading…</p>
-      </section>
-    );
+    return <StaffLoading />;
   }
 
   return (
-    <section className="mx-auto flex max-w-2xl flex-col gap-6">
-      <h1 className="text-2xl font-bold text-slate-800">Classes</h1>
+    <section className="flex flex-col gap-6">
+      <h1 className="text-3xl font-bold">Classes</h1>
 
       {staff.user.role === "admin" && (
-        <div className="flex flex-col gap-3 rounded-3xl bg-white p-6 shadow sm:flex-row">
-          <input
-            type="text"
-            value={newName}
-            onChange={(e) => setNewName(e.target.value)}
-            placeholder="New class name"
-            maxLength={60}
-            className="flex-1 rounded-xl border-2 border-slate-300 px-4 py-3 text-lg focus:border-sky-500 focus:outline-none"
-          />
-          <select
-            value={newTeacherId}
-            onChange={(e) => setNewTeacherId(e.target.value)}
-            aria-label="Class teacher"
-            className="rounded-xl border-2 border-slate-300 px-4 py-3 text-lg focus:border-sky-500 focus:outline-none"
-          >
-            <option value="">No teacher yet</option>
-            {teachers.map((teacher) => (
-              <option key={teacher.id} value={teacher.id}>
-                {teacher.name}
-              </option>
-            ))}
-          </select>
+        <div className="bp-panel grid items-end gap-4 p-5 md:grid-cols-[1fr_1fr_auto]">
+          <label className="min-w-0">
+            <span className="bp-label">New class name</span>
+            <input
+              type="text"
+              value={newName}
+              onChange={(e) => setNewName(e.target.value)}
+              placeholder="Enter a name"
+              maxLength={60}
+              className="bp-field"
+            />
+          </label>
+          <label className="min-w-0">
+            <span className="bp-label">Class teacher</span>
+            <select
+              value={newTeacherId}
+              onChange={(e) => setNewTeacherId(e.target.value)}
+              className="bp-field"
+            >
+              <option value="">No teacher yet</option>
+              {teachers.map((teacher) => (
+                <option key={teacher.id} value={teacher.id}>
+                  {teacher.name}
+                </option>
+              ))}
+            </select>
+          </label>
           <button
             type="button"
             disabled={busy || newName.trim().length === 0}
             onClick={createClass}
-            className="min-h-14 rounded-xl bg-sky-700 px-6 text-lg font-bold text-white transition active:scale-95 disabled:opacity-40"
+            className="bp-btn bp-btn-primary"
           >
             {busy ? "Creating…" : "Create class"}
           </button>
@@ -208,58 +210,58 @@ export default function ClassesPage() {
       )}
 
       {error && (
-        <p role="alert" className="rounded-xl bg-rose-100 px-4 py-3 text-rose-700">
+        <p role="alert" className="bp-note bp-note-error">
           {error}
         </p>
       )}
 
       {classes === null ? (
-        <p className="text-slate-600">Loading classes…</p>
+        <p className="text-soft">Loading classes…</p>
       ) : classes.length === 0 ? (
-        <p className="text-slate-600">No classes yet.</p>
+        <p className="text-soft">No classes yet.</p>
       ) : (
         <ul className="flex flex-col gap-4">
           {classes.map((klass) => (
             <li
               key={klass.id}
-              className="flex flex-col gap-3 rounded-3xl bg-white p-6 shadow"
+              className="flex flex-col gap-3 bp-panel p-6"
             >
               <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                 <Link href={`/teacher/classes/${klass.id}`} className="min-w-0">
-                  <h2 className="text-xl font-bold text-slate-800 hover:text-sky-700">
+                  <h2 className="text-xl font-bold text-ink hover:text-lake">
                     {klass.name}
                   </h2>
-                  <p className="text-sm text-slate-500">
-                    {klass.studentCount} student{klass.studentCount === 1 ? "" : "s"}
-                    {" · "}
+                  <p className="text-sm text-soft">
+                    {klass.studentCount} {klass.studentCount === 1 ? "child" : "children"}
+                    {", "}
                     {klass.teacher ? klass.teacher.name : "No teacher yet"}
                   </p>
                 </Link>
-                <div className="flex items-center gap-3">
+                <div className="flex flex-wrap items-center gap-3">
                   <button
                     type="button"
                     onClick={() => copyCode(klass.classCode)}
                     title="Copy class code"
-                    className="rounded-xl bg-slate-100 px-4 py-3 font-mono text-lg font-bold tracking-widest text-sky-800 transition hover:bg-sky-100"
+                    className="bp-btn text-lg tracking-widest"
                   >
                     {copied === klass.classCode ? "Copied!" : klass.classCode}
                   </button>
                   <Link
                     href={`/teacher/classes/${klass.id}`}
-                    className="min-h-12 rounded-xl bg-sky-700 px-4 py-3 text-sm font-bold text-white transition active:scale-95"
+                    className="bp-btn bp-btn-primary"
                   >
-                    Students
+                    Open
                   </Link>
                 </div>
               </div>
               {staff.user.role === "admin" && (
-                <label className="flex flex-col gap-1 text-sm text-slate-600 sm:flex-row sm:items-center sm:gap-3">
+                <label className="flex flex-col gap-1 border-t border-line pt-3 text-sm text-soft sm:flex-row sm:items-center sm:gap-3">
                   <span>Teacher</span>
                   <select
                     value={klass.teacher?.id ?? ""}
                     disabled={assigningId === klass.id}
                     onChange={(e) => void changeTeacher(klass.id, e.target.value)}
-                    className="rounded-xl border-2 border-slate-300 px-3 py-2 text-base focus:border-sky-500 focus:outline-none"
+                    className="bp-field sm:max-w-xs"
                   >
                     <option value="">No teacher yet</option>
                     {teachers.map((teacher) => (
@@ -275,7 +277,7 @@ export default function ClassesPage() {
         </ul>
       )}
 
-      <p className="text-sm text-slate-500">
+      <p className="text-sm text-soft">
         Students enter the class code when binding their device for the first
         time.
       </p>

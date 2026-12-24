@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import "../helpers/load-env";
-import { prisma } from "@/lib/db";
+import { closeDatabase, repo } from "@/lib/repositories";
 import { signStudentSession } from "@/lib/jwt";
 import { loginStaff } from "@/lib/services/auth";
 import { sha256Hex } from "@/lib/api-helpers";
@@ -32,14 +32,14 @@ const staffAccount = { email: "farah@brightpath.test", password: "Test1234!" };
 let classId = "";
 let otherClassId = "";
 let otherStudentId = "";
-let studentIds: string[] = [];
-let bindingIds: string[] = [];
-let studentTokens: string[] = [];
+const studentIds: string[] = [];
+const bindingIds: string[] = [];
+const studentTokens: string[] = [];
 let staffToken = "";
 let activityId = "";
 let assignmentIds: string[] = [];
 let resultId = "";
-let resultIds: string[] = [];
+const resultIds: string[] = [];
 
 function staffRequest(
   path: string,
@@ -90,38 +90,12 @@ beforeAll(async () => {
   if (!login.ok) throw new Error(login.error);
   staffToken = login.data.token;
 
-  // An interrupted earlier run can leave test content in the shared database,
-  // where it would show up in children's card decks (a cat cover opening a
-  // puzzle). Remove those rows before creating fresh fixtures.
-  const stale = await prisma.activity.findMany({
-    where: { source: "TEACHER_CREATED", titleEn: { startsWith: "Teacher Test" } },
-    select: { id: true },
-  });
-  for (const row of stale) {
-    const staleAssignments = await prisma.assignment.findMany({
-      where: { activityId: row.id },
-      select: { id: true },
-    });
-    const staleAssignmentIds = staleAssignments.map((item) => item.id);
-    if (staleAssignmentIds.length > 0) {
-      await prisma.activityResult.deleteMany({
-        where: { assignmentId: { in: staleAssignmentIds } },
-      });
-      await prisma.assignmentBest.deleteMany({
-        where: { assignmentId: { in: staleAssignmentIds } },
-      });
-      await prisma.assignment.deleteMany({ where: { id: { in: staleAssignmentIds } } });
-    }
-    await prisma.activityItem.deleteMany({ where: { activityId: row.id } });
-    await prisma.activity.deleteMany({ where: { id: row.id } });
-  }
-
-  const teacherUser = await prisma.user.findUniqueOrThrow({
+  const teacherUser = await repo.user.findUniqueOrThrow({
     where: { email: staffAccount.email },
     select: { id: true },
   });
 
-  const klass = await prisma.class.create({
+  const klass = await repo.learningClass.create({
     data: {
       name: "Teacher Content Test Class",
       classCode: `TCN${Date.now().toString(36).slice(-3).toUpperCase()}`,
@@ -131,23 +105,23 @@ beforeAll(async () => {
   classId = klass.id;
 
   // A child in an unassigned class: assigning here must be refused.
-  const other = await prisma.class.create({
+  const other = await repo.learningClass.create({
     data: {
       name: "Teacher Content Other Class",
       classCode: `TCO${Date.now().toString(36).slice(-3).toUpperCase()}`,
     },
   });
   otherClassId = other.id;
-  const otherStudent = await prisma.student.create({
+  const otherStudent = await repo.student.create({
     data: { displayName: "Content Stranger", avatar: "owl", classId: other.id },
   });
   otherStudentId = otherStudent.id;
 
   for (const [index, name] of ["Content Kid One", "Content Kid Two"].entries()) {
-    const student = await prisma.student.create({
+    const student = await repo.student.create({
       data: { displayName: name, avatar: index === 0 ? "fox" : "cat", classId },
     });
-    const binding = await prisma.deviceBinding.create({
+    const binding = await repo.deviceBinding.create({
       data: { studentId: student.id, tokenHash: sha256Hex(`content-${student.id}`) },
     });
     studentIds.push(student.id);
@@ -160,30 +134,30 @@ beforeAll(async () => {
 
 afterAll(async () => {
   if (resultIds.length > 0) {
-    await prisma.activityResult.deleteMany({ where: { id: { in: resultIds } } });
+    await repo.activityAttempt.deleteMany({ where: { id: { in: resultIds } } });
   }
   if (studentIds.length > 0) {
-    await prisma.assignmentBest.deleteMany({
+    await repo.studentReward.deleteMany({
       where: { studentId: { in: studentIds } },
     });
-    await prisma.assignment.deleteMany({ where: { studentId: { in: studentIds } } });
+    await repo.assignment.deleteMany({ where: { studentId: { in: studentIds } } });
   }
   if (activityId) {
-    await prisma.activityItem.deleteMany({ where: { activityId } });
-    await prisma.activity.deleteMany({ where: { id: activityId } });
+    await repo.activityItem.deleteMany({ where: { activityId } });
+    await repo.learningActivity.deleteMany({ where: { id: activityId } });
   }
   if (bindingIds.length > 0) {
-    await prisma.deviceBinding.deleteMany({ where: { id: { in: bindingIds } } });
+    await repo.deviceBinding.deleteMany({ where: { id: { in: bindingIds } } });
   }
   if (studentIds.length > 0) {
-    await prisma.student.deleteMany({ where: { id: { in: studentIds } } });
+    await repo.student.deleteMany({ where: { id: { in: studentIds } } });
   }
   if (otherStudentId) {
-    await prisma.student.deleteMany({ where: { id: otherStudentId } });
+    await repo.student.deleteMany({ where: { id: otherStudentId } });
   }
-  if (classId) await prisma.class.deleteMany({ where: { id: classId } });
-  if (otherClassId) await prisma.class.deleteMany({ where: { id: otherClassId } });
-  await prisma.$disconnect();
+  if (classId) await repo.learningClass.deleteMany({ where: { id: classId } });
+  if (otherClassId) await repo.learningClass.deleteMany({ where: { id: otherClassId } });
+  await closeDatabase();
 });
 
 describe("T8.4 content CRUD", () => {
@@ -273,8 +247,8 @@ describe("T8.4 content CRUD", () => {
     expect(data.groups[0].imageUrl).toBe("/gallery/puzzle-sea.jpg");
     expect(data.groups[0].options).toEqual([]);
 
-    await prisma.activityItem.deleteMany({ where: { activityId: created.id } });
-    await prisma.activity.deleteMany({ where: { id: created.id } });
+    await repo.activityItem.deleteMany({ where: { activityId: created.id } });
+    await repo.learningActivity.deleteMany({ where: { id: created.id } });
   });
 
   it("keeps student tokens out of the teacher content APIs", async () => {
@@ -422,7 +396,7 @@ describe("T8.1 assigning", () => {
     );
     expect(res.status).toBe(403);
     expect((await res.json()).error).toContain("not in your classes");
-    const stray = await prisma.assignment.count({ where: { studentId: otherStudentId } });
+    const stray = await repo.assignment.count({ where: { studentId: otherStudentId } });
     expect(stray).toBe(0);
   });
 });

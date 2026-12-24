@@ -1,11 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type CSSProperties } from "react";
 import { useRouter } from "next/navigation";
-import { avatarEmoji } from "@/lib/avatar";
 import { getOrCreateDeviceToken } from "@/lib/offline/device-token";
+import AvatarPhoto from "../components/avatar-photo";
+import { Icon } from "../components/icons";
 import MorphButton from "../components/morph-button";
-import { USMBrand, USMFooter } from "../components/usm-brand";
+import Scenery from "../components/scenery";
 
 /**
  * Binding flow (PRD F1, T3.4): class code -> avatar wall -> teacher
@@ -29,6 +30,9 @@ const STEP_LABELS: Array<{ key: Step; label: string }> = [
   { key: "pickStudent", label: "Child" },
   { key: "teacherConfirm", label: "Teacher" },
 ];
+
+const PRIMARY =
+  "bp-press min-h-18 rounded-full bg-lake text-xl font-semibold text-white [--edge:var(--color-lake-deep)]";
 
 export default function BindPage() {
   const router = useRouter();
@@ -101,65 +105,99 @@ export default function BindPage() {
   const activeIndex = STEP_LABELS.findIndex((item) => item.key === step);
 
   return (
-    <main className="bp-sky-page flex min-h-screen flex-col items-center px-5 py-8">
-      <div className="flex w-full max-w-2xl flex-col items-center gap-6">
-        <USMBrand compact />
+    <main className="bp-page relative flex flex-col items-center gap-8 overflow-hidden px-5 py-6 sm:px-8">
+      <Scenery />
+
+      <header className="relative flex w-full max-w-4xl items-center justify-between gap-4">
+        <button
+          type="button"
+          hidden={step === "success"}
+          aria-label="Back"
+          onClick={() => {
+            setError(null);
+            if (step === "teacherConfirm") setStep("pickStudent");
+            else if (step === "pickStudent") setStep("classCode");
+            else router.replace("/");
+          }}
+          className="bp-press flex h-16 w-16 items-center justify-center rounded-full bg-white text-lake [&[hidden]]:hidden"
+        >
+          <Icon name="back" className="h-8 w-8" />
+        </button>
 
         {step !== "success" && (
-          <ol className="flex items-center gap-2" aria-label="Setup steps">
+          <ol className="bp-steps flex items-center" aria-label="Setup steps">
             {STEP_LABELS.map((item, index) => (
-              <li key={item.key} className="flex items-center gap-2">
+              <li
+                key={item.key}
+                aria-current={index === activeIndex ? "step" : undefined}
+                className="flex items-center"
+              >
+                {index > 0 && <span aria-hidden className="h-2 w-6 bg-sand sm:w-14" />}
                 <span
-                  className={`flex h-9 min-w-9 items-center justify-center rounded-full px-3 text-sm font-extrabold ${
-                    index <= activeIndex
-                      ? "bg-sky-600 text-white shadow"
-                      : "bg-white/80 text-slate-400"
+                  className={`flex min-h-12 items-center gap-2 rounded-full px-4 text-base font-semibold transition-colors ${
+                    index === activeIndex
+                      ? "bg-lake text-white"
+                      : index < activeIndex
+                        ? "bg-sun"
+                        : "bg-white text-soft"
                   }`}
                 >
-                  {index < activeIndex ? "✓" : index + 1}
+                  {index < activeIndex ? <Icon name="check" className="h-5 w-5" /> : index + 1}
+                  <span className={index === activeIndex ? "" : "hidden sm:inline"}>
+                    {item.label}
+                  </span>
                 </span>
-                <span className="text-sm font-bold text-slate-600">{item.label}</span>
-                {index < STEP_LABELS.length - 1 && (
-                  <span aria-hidden className="mx-1 h-0.5 w-6 rounded bg-slate-300/70" />
-                )}
               </li>
             ))}
           </ol>
         )}
+        <span className="hidden w-16 sm:block" />
+      </header>
+
+      <div key={step} className="relative flex w-full flex-1 flex-col items-center justify-center gap-6 pb-10">
+        {error && (
+          <p role="alert" className="bp-note bp-note-error w-full max-w-md text-center">
+            {error}
+          </p>
+        )}
 
         {step === "classCode" && (
-          <section className="bp-card bp-rise flex w-full max-w-md flex-col items-center gap-5 p-7">
-            <span className="text-6xl" aria-hidden>
-              🏫
-            </span>
-            <h1 className="text-2xl font-extrabold text-slate-800">Set up this tablet</h1>
-            <p className="text-center text-base font-medium text-slate-600">
-              Enter the class code from your teacher.
-            </p>
-            <input
-              value={classCode}
-              onChange={(e) => setClassCode(e.target.value.toUpperCase())}
-              placeholder="SUN2026"
-              autoCapitalize="characters"
-              aria-label="Class code"
-              className="w-full rounded-2xl border-4 border-sky-200 bg-sky-50/60 px-6 py-5 text-center text-4xl font-extrabold tracking-[0.18em] text-slate-800 transition focus:border-sky-500 focus:bg-white focus:outline-none"
-            />
+          <form
+            className="bp-card bp-rise flex w-full max-w-md flex-col gap-6 p-8 text-center"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void submitClassCode();
+            }}
+          >
+            <h1 className="text-3xl font-bold">Set up this tablet</h1>
+            <label>
+              <span className="mb-3 block text-lg text-soft">Class code from the teacher</span>
+              <input
+                value={classCode}
+                onChange={(e) => setClassCode(e.target.value.toUpperCase())}
+                autoCapitalize="characters"
+                autoComplete="off"
+                className="bp-field min-h-20 text-center text-2xl sm:text-4xl font-bold tracking-[0.12em]"
+              />
+            </label>
             <button
-              type="button"
+              type="submit"
               disabled={busy || classCode.trim().length === 0}
-              onClick={submitClassCode}
-              className="min-h-16 w-full rounded-full bg-gradient-to-br from-sky-500 to-indigo-600 text-xl font-extrabold text-white shadow-lg shadow-indigo-900/20 transition hover:-translate-y-0.5 active:translate-y-0 disabled:opacity-40"
+              className={PRIMARY}
             >
               {busy ? "Checking…" : "Next"}
             </button>
-          </section>
+          </form>
         )}
 
         {step === "pickStudent" && (
-          <section className="flex w-full flex-col items-center gap-6">
-            <h1 className="text-2xl font-extrabold text-slate-800">Who is using this tablet?</h1>
-            <div className="bp-stagger grid w-full grid-cols-2 gap-4 md:grid-cols-4 md:gap-5">
-              {students.map((student) => (
+          <section className="flex w-full max-w-4xl flex-col items-center gap-7">
+            <h1 className="text-3xl font-bold sm:text-4xl">Who will use this tablet?</h1>
+            {students.length === 0 && (
+              <p className="bp-card p-8 text-xl">This class has no children yet.</p>
+            )}
+            <div className="flex w-full flex-wrap justify-center gap-5">
+              {students.map((student, index) => (
                 <button
                   key={student.id}
                   type="button"
@@ -168,127 +206,79 @@ export default function BindPage() {
                     setSelected(student);
                     setStep("teacherConfirm");
                   }}
-                  aria-label={`Select ${student.displayName}${student.bound ? " (already bound)" : ""}`}
-                  className="bp-card bp-card-hover relative flex min-h-40 flex-col items-center justify-center gap-2 px-4 py-6 text-6xl transition active:scale-95 disabled:pointer-events-none disabled:opacity-40"
+                  aria-label={`Select ${student.displayName}${student.bound ? " (already has a tablet)" : ""}`}
+                  style={{ "--i": index } as CSSProperties}
+                  className="bp-card bp-press bp-rise flex min-h-48 w-40 flex-col sm:w-48 items-center justify-center gap-3 p-5"
                 >
-                  {student.photoUrl ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img
-                      src={student.photoUrl}
-                      alt=""
-                      className="h-24 w-24 rounded-[1.75rem] object-cover ring-4 ring-amber-200"
-                    />
-                  ) : (
-                    <span aria-hidden>{avatarEmoji(student.avatar)}</span>
-                  )}
-                  <span className="text-xl font-extrabold text-slate-800">
-                    {student.displayName}
+                  <span className="flex h-24 w-24 items-center justify-center overflow-hidden rounded-full bg-sun-wash text-6xl">
+                    <AvatarPhoto avatar={student.avatar} photoUrl={student.photoUrl} />
                   </span>
-                  {student.bound && (
-                    <span className="absolute right-2 top-2 rounded-full bg-amber-400 px-3 py-1 text-xs font-extrabold text-white">
-                      Bound
-                    </span>
-                  )}
+                  <span className="text-xl font-semibold">{student.displayName}</span>
+                  {student.bound && <span className="text-base text-soft">Has a tablet</span>}
                 </button>
               ))}
             </div>
-            <button
-              type="button"
-              onClick={() => setStep("classCode")}
-              className="min-h-16 rounded-full bg-white/90 px-8 text-lg font-bold text-slate-700 shadow transition hover:bg-white active:scale-95"
-            >
-              ← Back
-            </button>
           </section>
         )}
 
         {step === "teacherConfirm" && selected && (
-          <section className="bp-card bp-rise flex w-full max-w-md flex-col items-center gap-4 p-7">
-            <div className="flex items-center gap-3 rounded-full bg-amber-50 px-6 py-3 ring-2 ring-amber-200">
-              {selected.photoUrl ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  src={selected.photoUrl}
-                  alt=""
-                  className="h-16 w-16 rounded-2xl object-cover ring-2 ring-white"
-                />
-              ) : (
-                <span className="text-5xl" aria-hidden>
-                  {avatarEmoji(selected.avatar)}
-                </span>
-              )}
-              <span className="text-2xl font-extrabold text-slate-800">{selected.displayName}</span>
+          <form
+            className="bp-card bp-rise flex w-full max-w-md flex-col gap-5 p-8"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void submitConfirm();
+            }}
+          >
+            <div className="flex items-center gap-4">
+              <span className="flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-full bg-sun-wash text-5xl">
+                <AvatarPhoto avatar={selected.avatar} photoUrl={selected.photoUrl} />
+              </span>
+              <h1 className="text-2xl font-bold">Teacher, is this {selected.displayName}?</h1>
             </div>
-            <h2 className="text-xl font-extrabold text-slate-800">Teacher confirmation</h2>
-            <p className="text-center text-sm font-medium text-slate-500">
-              The teacher must be present. These details are used once and are never saved
-              on this tablet.
+            <p className="text-base text-soft">
+              Your sign-in is checked once and never kept on this tablet.
             </p>
-            <label className="w-full">
-              <span className="bp-label">Teacher email</span>
+            <label>
+              <span className="bp-label">Email or staff ID</span>
               <input
-                type="email"
                 value={teacherEmail}
                 onChange={(e) => setTeacherEmail(e.target.value)}
-                placeholder="teacher@school.test"
                 autoComplete="off"
-                className="bp-input mt-1"
+                autoCapitalize="none"
+                className="bp-field"
               />
             </label>
-            <label className="w-full">
+            <label>
               <span className="bp-label">Password</span>
               <input
                 type="password"
                 value={teacherPassword}
                 onChange={(e) => setTeacherPassword(e.target.value)}
-                placeholder="Password"
                 autoComplete="off"
-                className="bp-input mt-1"
+                className="bp-field"
               />
             </label>
             <button
-              type="button"
-              disabled={busy || !teacherEmail || !teacherPassword}
-              onClick={submitConfirm}
-              className="min-h-16 w-full rounded-full bg-gradient-to-br from-emerald-400 to-teal-600 text-xl font-extrabold text-white shadow-lg shadow-emerald-900/20 transition hover:-translate-y-0.5 active:translate-y-0 disabled:opacity-40"
+              type="submit"
+              disabled={busy || !teacherEmail.trim() || !teacherPassword}
+              className={PRIMARY}
             >
-              {busy ? "Confirming…" : "Confirm"}
+              {busy ? "Confirming…" : "Yes, confirm"}
             </button>
-            <button
-              type="button"
-              onClick={() => setStep("pickStudent")}
-              className="min-h-12 rounded-full px-6 text-base font-bold text-slate-500 transition hover:text-slate-700"
-            >
-              ← Back
-            </button>
-          </section>
+          </form>
         )}
 
         {step === "success" && selected && (
-          <section className="bp-card bp-rise flex w-full max-w-md flex-col items-center gap-6 p-8 text-center">
-            <span className="animate-pop text-8xl" aria-hidden>
-              {avatarEmoji(selected.avatar)}
+          <section className="bp-rise flex flex-col items-center gap-7 text-center">
+            <span className="bp-pop flex h-52 w-52 items-center justify-center overflow-hidden rounded-full border-8 border-white bg-sun-wash text-[7rem] leading-none">
+              <AvatarPhoto avatar={selected.avatar} photoUrl={selected.photoUrl} />
             </span>
-            <h1 className="text-3xl font-extrabold text-slate-800">Ready! 🎉</h1>
-            <p className="text-base font-medium text-slate-600">
-              This tablet now belongs to {selected.displayName}.
-            </p>
-            <MorphButton variant="primary" onClick={() => router.replace("/")}>
+            <h1 className="text-4xl font-bold">Ready, {selected.displayName}!</h1>
+            <MorphButton variant="sun" onClick={() => router.replace("/")}>
               Start learning
             </MorphButton>
           </section>
         )}
-
-        {error && (
-          <p
-            role="alert"
-            className="bp-banner w-full max-w-md rounded-2xl bg-rose-100 px-6 py-4 text-center font-bold text-rose-700"
-          >
-            {error}
-          </p>
-        )}
-
-        <USMFooter className="pb-2 pt-2" />
       </div>
     </main>
   );

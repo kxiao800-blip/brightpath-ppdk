@@ -7,7 +7,7 @@ import {
   type RawActivityItem,
   type StudentActivityContent,
 } from "../../src/engines/content";
-import type { EngineContent, EngineView } from "../../src/engines/types";
+import type { EngineView } from "../../src/engines/types";
 
 /**
  * T10.1 acceptance: the puzzle engine registers through the same mechanism as
@@ -46,8 +46,8 @@ function payload(difficulty: "EASY" | "NORMAL" = "EASY"): StudentActivityContent
     difficulty,
     // No OPTION items: a puzzle question is one picture at both levels.
     items: [
-      prompt("p-sea", "1", 0, "/gallery/puzzle-sea.svg"),
-      prompt("p-jungle", "2", 1, "/gallery/puzzle-jungle.svg"),
+      prompt("p-sea", "1", 0, "/gallery/puzzle-sea.jpg"),
+      prompt("p-jungle", "2", 1, "/gallery/puzzle-jungle.jpg"),
     ],
   };
 }
@@ -76,7 +76,7 @@ describe("puzzle board", () => {
     const boardView = board(view);
 
     expect(view.kind).toBe("puzzle-board");
-    expect(boardView.imageUrl).toBe("/gallery/puzzle-sea.svg");
+    expect(boardView.imageUrl).toBe("/gallery/puzzle-sea.jpg");
     expect(boardView.cols).toBe(2);
     expect(boardView.rows).toBe(2);
     expect(boardView.slots).toHaveLength(4);
@@ -118,7 +118,7 @@ describe("puzzle play", () => {
 
   it("escalates hints on wrong slots and demonstrates at level 3", () => {
     const content = toEngineContent(payload());
-    let runner = startEngine(content);
+    const runner = startEngine(content);
     const piece = board(runner.view()).pieces[0];
     const wrongSlot = (piece.homeSlot + 1) % 4;
 

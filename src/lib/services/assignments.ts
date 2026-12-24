@@ -1,7 +1,8 @@
-import { prisma } from "@/lib/db";
+import { repo, withTransaction } from "@/lib/repositories";
 import type { ServiceResult } from "@/lib/services/binding";
 import type { StaffActor } from "@/lib/services/class-access";
 import type { EngineDifficulty } from "@/engines/types";
+import type { LearningCategory } from "@/lib/entities";
 
 /**
  * Teacher assignment flow (T8.1, PRD F7).
@@ -12,9 +13,9 @@ import type { EngineDifficulty } from "@/engines/types";
  * and only the difficulty changes, so star totals (per assignment) never
  * double count.
  *
- * The Neon HTTP driver has no interactive transactions, so the write loop is
- * find-then-create/update per student. The (activityId, studentId) unique
- * constraint is the final backstop against concurrent double assignment.
+ * The whole class is assigned in one transaction, so a failure never leaves
+ * half of it assigned. The (activityId, studentId) unique constraint is the
+ * final backstop against concurrent double assignment.
  */
 
 const MAX_STUDENTS_PER_ASSIGNMENT = 100;
@@ -25,6 +26,7 @@ export interface ContentLibraryItem {
   titleEn: string;
   titleMs: string | null;
   engineType: string;
+  category: LearningCategory;
   source: string;
   revision: number;
   questionCount: number;
@@ -44,7 +46,7 @@ export interface AssignActivityResult {
 export async function listContentLibrary(): Promise<
   ServiceResult<ContentLibraryItem[]>
 > {
-  const activities = await prisma.activity.findMany({
+  const activities = await repo.learningActivity.findMany({
     where: { deletedAt: null },
     orderBy: [{ source: "asc" }, { createdAt: "asc" }],
     select: {
@@ -52,6 +54,7 @@ export async function listContentLibrary(): Promise<
       titleEn: true,
       titleMs: true,
       engineType: true,
+      category: true,
       source: true,
       revision: true,
       items: {
@@ -69,6 +72,7 @@ export async function listContentLibrary(): Promise<
       titleEn: activity.titleEn.slice(0, MAX_TITLE_LENGTH),
       titleMs: activity.titleMs,
       engineType: activity.engineType,
+      category: activity.category,
       source: activity.source,
       revision: activity.revision,
       questionCount: activity.items.filter((item) => item.kind === "PROMPT").length,
@@ -115,7 +119,7 @@ export async function assignActivity(
     };
   }
 
-  const activity = await prisma.activity.findFirst({
+  const activity = await repo.learningActivity.findFirst({
     where: { id: activityId, deletedAt: null },
     select: { id: true },
   });
@@ -123,7 +127,7 @@ export async function assignActivity(
     return { ok: false, status: 404, error: "Activity not found" };
   }
 
-  const students = await prisma.student.findMany({
+  const students = await repo.student.findMany({
     where: { id: { in: studentIds }, deletedAt: null },
     select: { id: true, class: { select: { teacherId: true } } },
   });
@@ -137,26 +141,26 @@ export async function assignActivity(
     return { ok: false, status: 403, error: "One or more students are not in your classes" };
   }
 
-  const rows: AssignActivityResult["students"] = [];
-  for (const studentId of studentIds) {
-    const existing = await prisma.assignment.findFirst({
-      where: { activityId, studentId },
-      select: { id: true },
-    });
-    if (existing) {
-      await prisma.assignment.update({
-        where: { id: existing.id },
-        data: { difficulty },
-      });
-      rows.push({ studentId, assignmentId: existing.id, created: false });
-    } else {
-      const created = await prisma.assignment.create({
-        data: { activityId, studentId, difficulty, assignedById: actor.userId },
+  const rows = await withTransaction(async () => {
+    const written: AssignActivityResult["students"] = [];
+    for (const studentId of studentIds) {
+      const existing = await repo.assignment.findFirst({
+        where: { activityId, studentId },
         select: { id: true },
       });
-      rows.push({ studentId, assignmentId: created.id, created: true });
+      if (existing) {
+        await repo.assignment.update({ where: { id: existing.id }, data: { difficulty } });
+        written.push({ studentId, assignmentId: existing.id, created: false });
+      } else {
+        const created = await repo.assignment.create({
+          data: { activityId, studentId, difficulty, assignedById: actor.userId },
+          select: { id: true },
+        });
+        written.push({ studentId, assignmentId: created.id, created: true });
+      }
     }
-  }
+    return written;
+  });
 
   return {
     ok: true,

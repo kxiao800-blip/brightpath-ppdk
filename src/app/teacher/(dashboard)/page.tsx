@@ -2,16 +2,14 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import {
-  clearStaffSession,
-  getStaffSession,
-  type StaffSession,
-} from "@/lib/staff-session";
+import { Icon, type IconName } from "@/app/components/icons";
+import { StoryStar } from "@/app/components/scenery";
+import StaffLoading from "@/app/components/staff-loading";
+import { clearStaffSession, getStaffSession, type StaffSession } from "@/lib/staff-session";
 
 /**
- * Dashboard home (T2.1): a real snapshot instead of a placeholder, so a
- * teacher opening the dashboard can see the class, children, content and
- * practice totals and jump straight into each module.
+ * Dashboard home (T2.1): the four things a teacher comes here to do, in the
+ * order they usually happen, each with its live numbers.
  */
 
 interface Overview {
@@ -22,48 +20,52 @@ interface Overview {
   results: number;
 }
 
-const LINKS = [
+function plural(count: number, one: string, many: string): string {
+  return `${count} ${count === 1 ? one : many}`;
+}
+
+const STEPS: Array<{
+  href: string;
+  icon: IconName;
+  title: string;
+  detail: string;
+  numbers: (overview: Overview) => string;
+}> = [
   {
     href: "/teacher/classes",
-    label: "Classes",
-    detail: "Class codes, children and device binding",
-    icon: "🏫",
-    tint: "from-sky-50 to-sky-100 ring-sky-200",
-  },
-  {
-    href: "/teacher/assignments",
-    label: "Assign",
-    detail: "Send an activity to one child or a whole class",
-    icon: "🎯",
-    tint: "from-violet-50 to-violet-100 ring-violet-200",
+    icon: "people",
+    title: "Classes and children",
+    detail: "Class codes, child profiles and tablets",
+    numbers: (o) =>
+      `${plural(o.classes, "class", "classes")}, ${plural(o.students, "child", "children")}`,
   },
   {
     href: "/teacher/content",
-    label: "Content",
-    detail: "Create and edit picture and word packs",
-    icon: "🧩",
-    tint: "from-emerald-50 to-emerald-100 ring-emerald-200",
+    icon: "content",
+    title: "Activity content",
+    detail: "Use a ready-made pack or write your own questions",
+    numbers: (o) => plural(o.activities, "activity", "activities"),
+  },
+  {
+    href: "/teacher/assignments",
+    icon: "assign",
+    title: "Assign activities",
+    detail: "Choose what each child sees next",
+    numbers: (o) => `${o.assignments} assigned`,
   },
   {
     href: "/teacher/reports",
-    label: "Reports",
-    detail: "Stars, completions and per-activity history",
-    icon: "📊",
-    tint: "from-amber-50 to-amber-100 ring-amber-200",
+    icon: "report",
+    title: "Class report",
+    detail: "See who is doing well and who needs help",
+    numbers: (o) => plural(o.results, "finished run", "finished runs"),
   },
-];
-
-const STAT_META: Array<{ key: keyof Overview; label: string; icon: string; tone: string }> = [
-  { key: "classes", label: "Classes", icon: "🏫", tone: "bg-sky-100 text-sky-800" },
-  { key: "students", label: "Children", icon: "🧒", tone: "bg-emerald-100 text-emerald-800" },
-  { key: "activities", label: "Activities", icon: "🎲", tone: "bg-violet-100 text-violet-800" },
-  { key: "assignments", label: "Assignments", icon: "📌", tone: "bg-amber-100 text-amber-800" },
-  { key: "results", label: "Completed runs", icon: "✅", tone: "bg-rose-100 text-rose-800" },
 ];
 
 export default function TeacherDashboardPage() {
   const [staff, setStaff] = useState<StaffSession | null>(null);
   const [overview, setOverview] = useState<Overview | null>(null);
+  const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     const session = getStaffSession();
@@ -74,95 +76,62 @@ export default function TeacherDashboardPage() {
     setStaff(session);
 
     void (async () => {
-      const res = await fetch("/api/teacher/overview", {
-        headers: { authorization: `Bearer ${session.token}` },
-      });
-      if (res.status === 401 || res.status === 403) {
-        clearStaffSession();
-        window.location.replace("/teacher/login");
-        return;
+      try {
+        const res = await fetch("/api/teacher/overview", {
+          headers: { authorization: `Bearer ${session.token}` },
+        });
+        if (res.status === 401 || res.status === 403) {
+          clearStaffSession();
+          window.location.replace("/teacher/login");
+          return;
+        }
+        if (res.ok) setOverview((await res.json()) as Overview);
+        else setFailed(true);
+      } catch {
+        setFailed(true);
       }
-      if (res.ok) setOverview((await res.json()) as Overview);
     })();
   }, []);
 
-  if (!staff) {
-    return (
-      <section className="bp-card mx-auto max-w-2xl p-8 text-center">
-        <p className="text-lg font-bold text-slate-600">Loading…</p>
-      </section>
-    );
-  }
+  if (!staff) return <StaffLoading />;
 
   return (
-    <section className="mx-auto flex max-w-6xl flex-col gap-5">
-      <div className="bp-card bp-rise relative overflow-hidden p-6 md:p-8">
-        <div
-          aria-hidden
-          className="pointer-events-none absolute inset-0 bg-[radial-gradient(520px_240px_at_90%_-10%,#e0f2fe,transparent_70%)]"
-        />
-        <div className="relative">
-          <span className="bp-chip bg-indigo-100 text-indigo-800">PPDK USM · Teacher</span>
-          <h1 className="mt-3 text-3xl font-extrabold tracking-tight text-slate-900">
-            Welcome, {staff.user.name}
-          </h1>
-          <p className="mt-1 text-base font-medium text-slate-500">
-            Everything your classes are working on, in one calm place.
-          </p>
+    <section className="flex flex-col gap-7">
+      <header className="bp-staff-welcome flex items-center justify-between gap-4 rounded-3xl px-6 py-5 sm:px-9">
+        <h1 className="min-w-0 break-words text-3xl font-bold tracking-tight text-white sm:text-4xl">
+          Welcome, {staff.user.name}
+        </h1>
+        <StoryStar className="w-24 shrink-0 sm:w-40" />
+      </header>
 
-          <dl className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-            {STAT_META.map((stat) => (
-              <div key={stat.key} className="bp-card-soft flex items-center gap-3 p-3">
-                <span
-                  className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl text-xl ${stat.tone}`}
-                  aria-hidden
-                >
-                  {stat.icon}
-                </span>
-                <div className="min-w-0">
-                  <dt className="truncate text-[11px] font-extrabold uppercase tracking-wide text-slate-500">
-                    {stat.label}
-                  </dt>
-                  <dd className="text-2xl font-extrabold leading-tight text-slate-900">
-                    {overview ? overview[stat.key] : "—"}
-                  </dd>
-                </div>
-              </div>
-            ))}
-          </dl>
-        </div>
-      </div>
+      {failed && (
+        <p role="alert" className="bp-note bp-note-error">
+          The numbers could not be loaded. Check the internet connection.
+        </p>
+      )}
 
-      <div>
-        <h2 className="mb-3 text-sm font-extrabold uppercase tracking-[0.14em] text-slate-500">
-          Jump back in
-        </h2>
-        <div className="bp-stagger grid gap-4 sm:grid-cols-2">
-          {LINKS.map((link) => (
+      <ul className="bp-overview grid gap-4 sm:grid-cols-2 sm:gap-5">
+        {STEPS.map((step) => (
+          <li key={step.href}>
             <Link
-              key={link.href}
-              href={link.href}
-              className="bp-card bp-card-hover flex items-center gap-4 p-5"
+              href={step.href}
+              className="bp-panel group grid h-full grid-cols-[1fr_auto] items-center gap-x-3 gap-y-4 p-5 sm:p-6"
             >
-              <span
-                className={`flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br text-2xl ring-2 ${link.tint}`}
-                aria-hidden
-              >
-                {link.icon}
+              <span className="bp-step-icon flex h-14 w-14 items-center justify-center rounded-2xl bg-lake-wash text-lake">
+                <Icon name={step.icon} className="h-7 w-7" />
               </span>
-              <span className="min-w-0 flex-1">
-                <span className="block text-lg font-extrabold text-slate-800">{link.label}</span>
-                <span className="mt-0.5 block text-sm font-medium text-slate-500">
-                  {link.detail}
-                </span>
+              <Icon name="next" className="h-6 w-6 text-lake transition-transform group-hover:translate-x-1" />
+              <span className="col-span-2 self-start">
+                <span className="block text-xl font-bold">{step.title}</span>
+                <span className="mt-1 block text-soft">{step.detail}</span>
               </span>
-              <span aria-hidden className="text-2xl text-slate-300">
-                →
+              <span className="col-span-2 min-h-6 self-end font-semibold text-lake tabular-nums">
+                {overview ? step.numbers(overview) : ""}
               </span>
             </Link>
-          ))}
-        </div>
-      </div>
+          </li>
+        ))}
+      </ul>
     </section>
   );
 }

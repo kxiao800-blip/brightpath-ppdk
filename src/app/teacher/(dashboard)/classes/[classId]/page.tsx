@@ -9,7 +9,10 @@ import {
   type StaffSession,
 } from "@/lib/staff-session";
 import { PRESET_AVATAR_IDS, avatarEmoji } from "@/lib/avatar";
+import AvatarPhoto from "@/app/components/avatar-photo";
+import { Icon } from "@/app/components/icons";
 import PhotoPicker from "@/app/components/photo-picker";
+import StaffLoading from "@/app/components/staff-loading";
 
 /**
  * Class roster management (T2.3, PRD F9): student profiles are display name
@@ -180,18 +183,14 @@ export default function ClassStudentsPage() {
   }
 
   if (!staff) {
-    return (
-      <section className="mx-auto max-w-2xl rounded-3xl bg-white p-8 text-center shadow">
-        <p className="text-lg font-semibold text-slate-700">Loading…</p>
-      </section>
-    );
+    return <StaffLoading />;
   }
 
   if (notFound) {
     return (
-      <section className="mx-auto flex max-w-2xl flex-col items-center gap-4 rounded-3xl bg-white p-8 text-center shadow">
-        <p className="text-lg font-semibold text-slate-700">Class not found.</p>
-        <Link href="/teacher/classes" className="font-bold text-sky-700 hover:underline">
+      <section className="bp-panel flex flex-col items-center gap-4 p-10 text-center">
+        <p className="text-lg font-semibold text-ink">Class not found.</p>
+        <Link href="/teacher/classes" className="font-bold text-lake hover:underline">
           Back to classes
         </Link>
       </section>
@@ -199,28 +198,29 @@ export default function ClassStudentsPage() {
   }
 
   return (
-    <section className="mx-auto flex max-w-2xl flex-col gap-6">
-      <div className="flex items-center justify-between gap-4">
-        <h1 className="text-2xl font-bold text-slate-800">
+    <section className="flex flex-col gap-6">
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <h1 className="text-3xl font-bold">
           {roster?.className ?? "Students"}
         </h1>
         <Link
           href="/teacher/classes"
-          className="text-sm font-semibold text-sky-700 hover:underline"
+          className="bp-btn bp-btn-quiet"
         >
-          ← All classes
+          <Icon name="back" className="h-5 w-5" /> All classes
         </Link>
       </div>
 
-      <div className="flex flex-col gap-3 rounded-3xl bg-white p-6 shadow">
-        <h2 className="text-lg font-bold text-slate-700">Add a student</h2>
+      <div className="flex flex-col gap-3 bp-panel p-6">
+        <h2 className="text-xl font-semibold">Add a child</h2>
         <input
           type="text"
           value={newName}
           onChange={(e) => setNewName(e.target.value)}
+          aria-label="Display name"
           placeholder="Display name"
           maxLength={40}
-          className="rounded-xl border-2 border-slate-300 px-4 py-3 text-lg focus:border-sky-500 focus:outline-none"
+          className="bp-field"
         />
         <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Avatar">
           {PRESET_AVATAR_IDS.map((id) => (
@@ -228,12 +228,13 @@ export default function ClassStudentsPage() {
               key={id}
               type="button"
               role="radio"
+              aria-label={id}
               aria-checked={newAvatar === id}
               onClick={() => setNewAvatar(id)}
               className={`min-h-14 min-w-14 rounded-2xl text-3xl transition ${
                 newAvatar === id
-                  ? "bg-sky-100 ring-4 ring-sky-500"
-                  : "bg-slate-100 hover:bg-slate-200"
+                  ? "bg-lake-wash ring-4 ring-lake"
+                  : "bg-mist hover:bg-line"
               }`}
             >
               <span aria-hidden>{avatarEmoji(id)}</span>
@@ -245,43 +246,44 @@ export default function ClassStudentsPage() {
           value={newPhoto}
           onChange={setNewPhoto}
           onBusyChange={setBusy}
-          label="Student photo (optional)"
+          label="Photo (optional)"
         />
         <button
           type="button"
           disabled={busy || newName.trim().length === 0}
           onClick={addStudent}
-          className="min-h-14 rounded-xl bg-sky-700 text-lg font-bold text-white transition active:scale-95 disabled:opacity-40"
+          className="bp-btn bp-btn-primary"
         >
-          {busy ? "Saving…" : "Add student"}
+          {busy ? "Saving…" : "Add child"}
         </button>
       </div>
 
       {error && (
-        <p role="alert" className="rounded-xl bg-rose-100 px-4 py-3 text-rose-700">
+        <p role="alert" className="bp-note bp-note-error">
           {error}
         </p>
       )}
 
       {roster === null ? (
-        <p className="text-slate-600">Loading students…</p>
+        <p className="text-soft">Loading children…</p>
       ) : roster.students.length === 0 ? (
-        <p className="text-slate-600">No students yet. Add the first one above.</p>
+        <p className="text-soft">No children yet. Add the first one above.</p>
       ) : (
         <ul className="flex flex-col gap-3">
           {roster.students.map((student) => (
             <li
               key={student.id}
-              className="rounded-3xl bg-white p-5 shadow"
+              className="bp-panel p-5"
             >
               {editId === student.id ? (
                 <div className="flex flex-col gap-3">
                   <input
                     type="text"
+                    aria-label="Display name"
                     value={editName}
                     onChange={(e) => setEditName(e.target.value)}
                     maxLength={40}
-                    className="rounded-xl border-2 border-slate-300 px-4 py-2 text-lg focus:border-sky-500 focus:outline-none"
+                    className="bp-field"
                   />
                   <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Avatar">
                     {PRESET_AVATAR_IDS.map((id) => (
@@ -289,12 +291,13 @@ export default function ClassStudentsPage() {
                         key={id}
                         type="button"
                         role="radio"
+                        aria-label={id}
                         aria-checked={editAvatar === id}
                         onClick={() => setEditAvatar(id)}
                         className={`min-h-12 min-w-12 rounded-xl text-2xl transition ${
                           editAvatar === id
-                            ? "bg-sky-100 ring-4 ring-sky-500"
-                            : "bg-slate-100 hover:bg-slate-200"
+                            ? "bg-lake-wash ring-4 ring-lake"
+                            : "bg-mist hover:bg-line"
                         }`}
                       >
                         <span aria-hidden>{avatarEmoji(id)}</span>
@@ -306,43 +309,38 @@ export default function ClassStudentsPage() {
                     value={editPhoto}
                     onChange={setEditPhoto}
                     onBusyChange={setBusy}
-                    label="Student photo"
+                    label="Photo"
                   />
                   <div className="flex gap-3">
                     <button
                       type="button"
                       disabled={busy || editName.trim().length === 0}
                       onClick={saveEdit}
-                      className="min-h-12 flex-1 rounded-xl bg-sky-700 font-bold text-white transition active:scale-95 disabled:opacity-40"
+                      className="bp-btn bp-btn-primary flex-1"
                     >
                       Save
                     </button>
                     <button
                       type="button"
                       onClick={() => setEditId(null)}
-                      className="min-h-12 flex-1 rounded-xl bg-slate-200 font-bold text-slate-700 transition active:scale-95"
+                      className="bp-btn flex-1"
                     >
                       Cancel
                     </button>
                   </div>
                 </div>
               ) : (
-                <div className="flex items-center justify-between gap-3">
+                <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
                   <div className="flex min-w-0 items-center gap-3">
-                    <span className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-amber-50 text-3xl ring-2 ring-amber-200">
-                      {student.photoUrl ? (
-                        // eslint-disable-next-line @next/next/no-img-element
-                        <img src={student.photoUrl} alt="" className="h-full w-full object-cover" />
-                      ) : (
-                        <span aria-hidden>{avatarEmoji(student.avatar)}</span>
-                      )}
+                    <span className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-sun-wash text-3xl">
+                      <AvatarPhoto avatar={student.avatar} photoUrl={student.photoUrl} />
                     </span>
                     <div className="min-w-0">
-                      <p className="truncate text-lg font-bold text-slate-800">
+                      <p className="truncate text-lg font-bold text-ink">
                         {student.displayName}
                       </p>
-                      <p className="text-xs text-slate-500">
-                        {student.bound ? "Device bound" : "No device"}
+                      <p className="text-sm text-soft">
+                        {student.bound ? "Has a tablet" : "No tablet yet"}
                       </p>
                     </div>
                   </div>
@@ -350,14 +348,14 @@ export default function ClassStudentsPage() {
                     <button
                       type="button"
                       onClick={() => startEdit(student)}
-                      className="min-h-12 rounded-xl bg-slate-200 px-4 text-sm font-bold text-slate-700 transition active:scale-95"
+                      className="bp-btn"
                     >
                       Edit
                     </button>
                     <button
                       type="button"
                       onClick={() => removeStudent(student)}
-                      className="min-h-12 rounded-xl bg-rose-100 px-4 text-sm font-bold text-rose-700 transition active:scale-95"
+                      className="bp-btn bp-btn-danger"
                     >
                       Remove
                     </button>

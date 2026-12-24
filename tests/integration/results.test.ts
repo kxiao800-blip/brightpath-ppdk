@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import "../helpers/load-env";
-import { prisma } from "@/lib/db";
+import { closeDatabase, repo } from "@/lib/repositories";
 import { signStudentSession } from "@/lib/jwt";
 import { loginStaff } from "@/lib/services/auth";
 import { sha256Hex } from "@/lib/api-helpers";
@@ -48,14 +48,14 @@ function payload(overrides: Record<string, unknown> = {}): Record<string, unknow
 }
 
 beforeAll(async () => {
-  const activity = await prisma.activity.findFirst({
+  const activity = await repo.learningActivity.findFirst({
     where: { engineType: "PAIRING", deletedAt: null },
     orderBy: { createdAt: "asc" },
   });
   if (!activity) throw new Error("Seed data missing: run npm run db:seed first");
   activityId = activity.id;
 
-  const klass = await prisma.class.create({
+  const klass = await repo.learningClass.create({
     data: {
       name: "Result Route Test Class",
       classCode: `RTC${Date.now().toString(36).slice(-3).toUpperCase()}`,
@@ -63,17 +63,17 @@ beforeAll(async () => {
   });
   classId = klass.id;
 
-  const student = await prisma.student.create({
+  const student = await repo.student.create({
     data: { displayName: "Result Route Test", avatar: "fox", classId },
   });
   studentId = student.id;
 
-  const binding = await prisma.deviceBinding.create({
+  const binding = await repo.deviceBinding.create({
     data: { studentId, tokenHash: sha256Hex(`results-device-${studentId}`) },
   });
   bindingId = binding.id;
 
-  const assignment = await prisma.assignment.create({
+  const assignment = await repo.assignment.create({
     data: { activityId, studentId, difficulty: "NORMAL" },
   });
   assignmentId = assignment.id;
@@ -83,14 +83,14 @@ beforeAll(async () => {
 
 afterAll(async () => {
   if (studentId) {
-    await prisma.activityResult.deleteMany({ where: { studentId } });
-    await prisma.assignmentBest.deleteMany({ where: { studentId } });
+    await repo.activityAttempt.deleteMany({ where: { studentId } });
+    await repo.studentReward.deleteMany({ where: { studentId } });
   }
-  if (assignmentId) await prisma.assignment.deleteMany({ where: { id: assignmentId } });
-  if (bindingId) await prisma.deviceBinding.deleteMany({ where: { id: bindingId } });
-  if (studentId) await prisma.student.deleteMany({ where: { id: studentId } });
-  if (classId) await prisma.class.deleteMany({ where: { id: classId } });
-  await prisma.$disconnect();
+  if (assignmentId) await repo.assignment.deleteMany({ where: { id: assignmentId } });
+  if (bindingId) await repo.deviceBinding.deleteMany({ where: { id: bindingId } });
+  if (studentId) await repo.student.deleteMany({ where: { id: studentId } });
+  if (classId) await repo.learningClass.deleteMany({ where: { id: classId } });
+  await closeDatabase();
 });
 
 describe("POST /api/student/results", () => {
@@ -135,18 +135,18 @@ describe("POST /api/student/results", () => {
       duplicate: false,
     });
 
-    const rows = await prisma.activityResult.findMany({ where: { assignmentId } });
+    const rows = await repo.activityAttempt.findMany({ where: { assignmentId } });
     expect(rows).toHaveLength(1);
     expect(rows[0].syncedFrom).toBe("ONLINE");
     expect(rows[0].activityRevision).toBe(1);
 
-    const best = await prisma.assignmentBest.findUnique({ where: { assignmentId } });
+    const best = await repo.studentReward.findUnique({ where: { assignmentId } });
     expect(best?.bestStars).toBe(3);
   });
 
   it("is idempotent: the same UUID never creates a second row", async () => {
-    const rowsBefore = await prisma.activityResult.count({ where: { assignmentId } });
-    const existing = await prisma.activityResult.findFirst({ where: { assignmentId } });
+    const rowsBefore = await repo.activityAttempt.count({ where: { assignmentId } });
+    const existing = await repo.activityAttempt.findFirst({ where: { assignmentId } });
     if (!existing) throw new Error("missing result row");
 
     const res = await submit(
@@ -161,7 +161,7 @@ describe("POST /api/student/results", () => {
     const saved = (await res.json()) as { duplicate: boolean; bestStars: number };
     expect(saved.duplicate).toBe(true);
     expect(saved.bestStars).toBe(3);
-    expect(await prisma.activityResult.count({ where: { assignmentId } })).toBe(rowsBefore);
+    expect(await repo.activityAttempt.count({ where: { assignmentId } })).toBe(rowsBefore);
   });
 
   it("keeps append-only history and never lowers the best stars", async () => {
@@ -178,8 +178,8 @@ describe("POST /api/student/results", () => {
     expect(saved.bestStars).toBe(3); // the earlier 4/4 run stays the best
     expect(saved.totalStars).toBe(3);
 
-    expect(await prisma.activityResult.count({ where: { assignmentId } })).toBe(3);
-    const bests = await prisma.assignmentBest.count({ where: { assignmentId } });
+    expect(await repo.activityAttempt.count({ where: { assignmentId } })).toBe(3);
+    const bests = await repo.studentReward.count({ where: { assignmentId } });
     expect(bests).toBe(1);
   });
 
@@ -191,7 +191,7 @@ describe("POST /api/student/results", () => {
     expect(saved.bestStars).toBe(3);
     expect(saved.totalStars).toBe(3);
 
-    const row = await prisma.activityResult.findUnique({
+    const row = await repo.activityAttempt.findUnique({
       where: { id: body.resultId as string },
     });
     expect(row?.syncedFrom).toBe("OFFLINE_SYNC");
@@ -199,20 +199,50 @@ describe("POST /api/student/results", () => {
   });
 
   it("rejects an unknown sync source with 400", async () => {
-    const before = await prisma.activityResult.count({ where: { assignmentId } });
+    const before = await repo.activityAttempt.count({ where: { assignmentId } });
     const res = await submit(payload({ syncedFrom: "CLOUD" }), studentToken);
     expect(res.status).toBe(400);
-    expect(await prisma.activityResult.count({ where: { assignmentId } })).toBe(before);
+    expect(await repo.activityAttempt.count({ where: { assignmentId } })).toBe(before);
+  });
+
+  it("saves concurrent first runs and counts a repeated UUID only once", async () => {
+    const other = await repo.learningActivity.findFirst({
+      where: { id: { not: activityId }, deletedAt: null },
+    });
+    if (!other) throw new Error("A second seeded activity is required");
+    const assignment = await repo.assignment.create({
+      data: { activityId: other.id, studentId, difficulty: "NORMAL" },
+    });
+    const where = { assignmentId: assignment.id };
+    try {
+      const weak = payload({ ...where, correctCount: 1 });
+      const strong = payload({ ...where, correctCount: 4 });
+      const responses = await Promise.all(
+        [weak, strong, strong].map((body) => submit(body, studentToken)),
+      );
+      expect(responses.map((response) => response.status)).toEqual([200, 200, 200]);
+      const results = await Promise.all(responses.map((response) => response.json()));
+      expect(results.filter((result) => result.duplicate)).toHaveLength(1);
+      expect(await repo.activityAttempt.count({ where })).toBe(2);
+      expect(await repo.studentReward.findUnique({ where })).toMatchObject({
+        bestStars: 3,
+        resultId: strong.resultId,
+      });
+    } finally {
+      await repo.studentReward.deleteMany({ where });
+      await repo.activityAttempt.deleteMany({ where });
+      await repo.assignment.deleteMany({ where: { id: assignment.id } });
+    }
   });
 
   it("rejects uploads once the device is unbound (F9)", async () => {
-    const before = await prisma.activityResult.count({ where: { assignmentId } });
-    await prisma.deviceBinding.update({
+    const before = await repo.activityAttempt.count({ where: { assignmentId } });
+    await repo.deviceBinding.update({
       where: { id: bindingId },
       data: { status: "UNBOUND", unboundAt: new Date() },
     });
     const res = await submit(payload(), studentToken);
     expect(res.status).toBe(401);
-    expect(await prisma.activityResult.count({ where: { assignmentId } })).toBe(before);
+    expect(await repo.activityAttempt.count({ where: { assignmentId } })).toBe(before);
   });
 });

@@ -1,5 +1,5 @@
-import { prisma } from "@/lib/db";
-import { isUniqueViolation, type ServiceResult } from "@/lib/services/binding";
+import { isUniqueViolation, repo } from "@/lib/repositories";
+import type { ServiceResult } from "@/lib/services/binding";
 import type { StaffActor } from "@/lib/services/class-access";
 
 /**
@@ -9,8 +9,7 @@ import type { StaffActor } from "@/lib/services/class-access";
  * Only admins may create classes or assign a class teacher (teachers get
  * 403). Teachers only see the classes assigned to them. The class code is the
  * entry ticket to the binding flow (PRD F1) — 6 characters from a
- * confusion-safe alphabet (no I/O/0/1), retried on collision because the Neon
- * HTTP driver forbids upserts (find-then-create everywhere).
+ * confusion-safe alphabet (no I/O/0/1), retried on collision.
  */
 
 const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
@@ -55,7 +54,7 @@ function generateClassCode(): string {
 
 /** Resolve a teacher-role account for assignment; null when unusable. */
 async function findTeacher(teacherId: string) {
-  return prisma.user.findFirst({
+  return repo.user.findFirst({
     where: { id: teacherId, role: "TEACHER" },
     select: { id: true, name: true },
   });
@@ -65,7 +64,7 @@ async function findTeacher(teacherId: string) {
 export async function listClasses(
   actor: StaffActor,
 ): Promise<ServiceResult<ClassSummary[]>> {
-  const classes = await prisma.class.findMany({
+  const classes = await repo.learningClass.findMany({
     where: actor.role === "admin" ? {} : { teacherId: actor.userId },
     orderBy: { createdAt: "desc" },
     include: {
@@ -102,13 +101,10 @@ export async function createClass(
 
   for (let attempt = 0; attempt < MAX_CODE_ATTEMPTS; attempt++) {
     const classCode = generateClassCode();
-    const existing = await prisma.class.findUnique({ where: { classCode } });
+    const existing = await repo.learningClass.findUnique({ where: { classCode } });
     if (existing) continue;
     try {
-      // No `include` here: relation reads after create would run inside a
-      // transaction, which the Neon HTTP driver does not support. A brand-new
-      // class always has zero students, and the teacher was resolved above.
-      const created = await prisma.class.create({
+      const created = await repo.learningClass.create({
         data: { name: trimmed, classCode, teacherId: assignedTeacherId },
       });
       return {
@@ -153,18 +149,16 @@ export async function assignClassTeacher(
     return { ok: false, status: 400, error: "Choose a valid teacher account" };
   }
 
-  const klass = await prisma.class.findUnique({ where: { id }, select: { id: true } });
+  const klass = await repo.learningClass.findUnique({ where: { id }, select: { id: true } });
   if (!klass) {
     return { ok: false, status: 404, error: "Class not found" };
   }
 
-  // Plain update + separate reads: `include` on an update would open a
-  // transaction, which the Neon HTTP driver does not support.
-  const updated = await prisma.class.update({
+  const updated = await repo.learningClass.update({
     where: { id },
     data: { teacherId: nextTeacherId },
   });
-  const studentCount = await prisma.student.count({ where: { classId: id } });
+  const studentCount = await repo.student.count({ where: { classId: id } });
   return {
     ok: true,
     data: {

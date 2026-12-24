@@ -1,6 +1,6 @@
 import { afterAll, describe, expect, it } from "vitest";
 import "../helpers/load-env";
-import { prisma } from "@/lib/db";
+import { closeDatabase, repo } from "@/lib/repositories";
 import { loginStaff } from "@/lib/services/auth";
 import { listClassStudents } from "@/lib/services/binding";
 import { GET, POST } from "@/app/api/teacher/classes/route";
@@ -22,8 +22,8 @@ const CODE_PATTERN = /^[A-HJ-NP-Z2-9]{6}$/;
 const createdClassIds: string[] = [];
 
 afterAll(async () => {
-  await prisma.class.deleteMany({ where: { id: { in: createdClassIds } } });
-  await prisma.$disconnect();
+  await repo.learningClass.deleteMany({ where: { id: { in: createdClassIds } } });
+  await closeDatabase();
 });
 
 async function staffToken(creds: { email: string; password: string }): Promise<string> {
@@ -92,7 +92,7 @@ describe("POST /api/teacher/classes", () => {
     expect(created.studentCount).toBe(0);
     // system-generated unique code from the confusion-safe alphabet
     expect(created.classCode).toMatch(CODE_PATTERN);
-    const withCode = await prisma.class.findMany({
+    const withCode = await repo.learningClass.findMany({
       where: { classCode: created.classCode },
     });
     expect(withCode.length).toBe(1);
@@ -115,7 +115,7 @@ describe("POST /api/teacher/classes", () => {
     const body = (await res.json()) as { error?: string };
     expect(body.error).toContain("admin");
     // nothing was created
-    const nope = await prisma.class.findFirst({ where: { name: "Nope Class" } });
+    const nope = await repo.learningClass.findFirst({ where: { name: "Nope Class" } });
     expect(nope).toBeNull();
   });
 
@@ -160,7 +160,7 @@ describe("POST /api/teacher/classes", () => {
       ),
     );
     expect(res.status).toBe(400);
-    const row = await prisma.class.findFirst({ where: { name: "Bad Teacher Class" } });
+    const row = await repo.learningClass.findFirst({ where: { name: "Bad Teacher Class" } });
     expect(row).toBeNull();
   });
 });
@@ -169,7 +169,7 @@ describe("class teacher assignment", () => {
   it("hides unassigned classes from teachers and shows them once assigned", async () => {
     const adminToken = await staffToken(ADMIN);
     const teacherToken = await staffToken(TEACHER);
-    const farah = await prisma.user.findUniqueOrThrow({
+    const farah = await repo.user.findUniqueOrThrow({
       where: { email: TEACHER.email },
       select: { id: true, name: true },
     });

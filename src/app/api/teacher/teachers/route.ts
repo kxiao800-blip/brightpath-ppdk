@@ -26,6 +26,7 @@ export async function POST(req: Request): Promise<Response> {
   const body = await readJson<{
     name?: string;
     email?: string;
+    staffId?: string | null;
     password?: string;
     photoUrl?: string | null;
   }>(req);

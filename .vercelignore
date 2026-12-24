@@ -8,3 +8,15 @@ docs
 tests
 *.log
 tsconfig.tsbuildinfo
+
+.claude
+图片素材
+scripts/tmp-*.ts
+node_modules
+.next
+
+Wallet_*.zip
+Wallet_*/
+*.pem
+*.sso
+*.p12

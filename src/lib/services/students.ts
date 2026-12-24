@@ -1,4 +1,4 @@
-import { prisma } from "@/lib/db";
+import { repo, withTransaction } from "@/lib/repositories";
 import { isPresetAvatar } from "@/lib/avatar";
 import { isPhotoUrlOrNull } from "@/lib/image-upload";
 import type { ServiceResult } from "@/lib/services/binding";
@@ -46,17 +46,17 @@ export async function listStudents(
   if (!(await canAccessClass(actor, id))) {
     return { ok: false, status: 403, error: "This class is not assigned to you" };
   }
-  const klass = await prisma.class.findUnique({ where: { id } });
+  const klass = await repo.learningClass.findUnique({ where: { id } });
   if (!klass) {
     return { ok: false, status: 404, error: "Class not found" };
   }
 
-  const students = await prisma.student.findMany({
+  const students = await repo.student.findMany({
     where: { classId: klass.id, deletedAt: null },
     orderBy: { displayName: "asc" },
     select: { id: true, displayName: true, avatar: true, photoUrl: true },
   });
-  const active = await prisma.deviceBinding.findMany({
+  const active = await repo.deviceBinding.findMany({
     where: { studentId: { in: students.map((s) => s.id) }, status: "ACTIVE" },
     select: { studentId: true },
   });
@@ -101,12 +101,12 @@ export async function createStudent(
     return { ok: false, status: 400, error: "Photo must be an uploaded picture" };
   }
 
-  const klass = await prisma.class.findUnique({ where: { id: classId.trim() } });
+  const klass = await repo.learningClass.findUnique({ where: { id: classId.trim() } });
   if (!klass) {
     return { ok: false, status: 404, error: "Class not found" };
   }
 
-  const student = await prisma.student.create({
+  const student = await repo.student.create({
     data: { classId: klass.id, displayName: name, avatar, photoUrl: photo },
   });
   return {
@@ -164,18 +164,18 @@ export async function updateStudent(
     return { ok: false, status: 400, error: "Nothing to update" };
   }
 
-  const student = await prisma.student.findFirst({
+  const student = await repo.student.findFirst({
     where: { id, deletedAt: null },
   });
   if (!student) {
     return { ok: false, status: 404, error: "Student not found" };
   }
 
-  const updated = await prisma.student.update({
+  const updated = await repo.student.update({
     where: { id: student.id },
     data,
   });
-  const active = await prisma.deviceBinding.findFirst({
+  const active = await repo.deviceBinding.findFirst({
     where: { studentId: student.id, status: "ACTIVE" },
     select: { id: true },
   });
@@ -207,7 +207,7 @@ export async function deleteStudent(
   if (!(await canAccessStudent(actor, id))) {
     return { ok: false, status: 403, error: "This student is not in your class" };
   }
-  const student = await prisma.student.findFirst({
+  const student = await repo.student.findFirst({
     where: { id, deletedAt: null },
   });
   if (!student) {
@@ -215,20 +215,18 @@ export async function deleteStudent(
   }
 
   const now = new Date();
-  await prisma.student.update({
-    where: { id: student.id },
-    data: { deletedAt: now },
-  });
-
-  const active = await prisma.deviceBinding.findFirst({
-    where: { studentId: student.id, status: "ACTIVE" },
-  });
-  if (active) {
-    await prisma.deviceBinding.update({
-      where: { id: active.id },
-      data: { status: "UNBOUND", unboundAt: now },
+  await withTransaction(async () => {
+    await repo.student.update({ where: { id: student.id }, data: { deletedAt: now } });
+    const active = await repo.deviceBinding.findFirst({
+      where: { studentId: student.id, status: "ACTIVE" },
     });
-  }
+    if (active) {
+      await repo.deviceBinding.update({
+        where: { id: active.id },
+        data: { status: "UNBOUND", unboundAt: now },
+      });
+    }
+  });
 
   return { ok: true, data: { id: student.id } };
 }

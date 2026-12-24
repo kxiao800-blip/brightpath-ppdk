@@ -1,4 +1,4 @@
-import { prisma } from "@/lib/db";
+import { repo } from "@/lib/repositories";
 import type { ServiceResult } from "@/lib/services/binding";
 import type {
   RawActivityItem,
@@ -19,7 +19,7 @@ import type { EngineDifficulty } from "@/engines/types";
 export async function listStudentActivities(
   studentId: string,
 ): Promise<ServiceResult<StudentActivitySummary[]>> {
-  const assignments = await prisma.assignment.findMany({
+  const assignments = await repo.assignment.findMany({
     where: { studentId, activity: { deletedAt: null } },
     include: {
       best: { select: { bestStars: true } },
@@ -29,6 +29,7 @@ export async function listStudentActivities(
           titleEn: true,
           titleMs: true,
           engineType: true,
+          category: true,
           revision: true,
           items: {
             where: { kind: "PROMPT" },
@@ -50,6 +51,7 @@ export async function listStudentActivities(
       titleEn: assignment.activity.titleEn,
       titleMs: assignment.activity.titleMs,
       engineType: assignment.activity.engineType,
+      category: assignment.activity.category,
       revision: assignment.activity.revision,
       difficulty: assignment.difficulty as EngineDifficulty,
       coverImageUrl: assignment.activity.items[0]?.imageUrl ?? null,
@@ -64,6 +66,7 @@ export interface StudentProgressItem {
   titleEn: string;
   titleMs: string | null;
   engineType: string;
+  category: string;
   coverImageUrl: string | null;
   bestStars: number;
   completed: boolean;
@@ -84,37 +87,11 @@ export interface StudentProgress {
 export async function getStudentProgress(
   studentId: string,
 ): Promise<ServiceResult<StudentProgress>> {
-  const assignments = await prisma.assignment.findMany({
-    where: { studentId, activity: { deletedAt: null } },
-    include: {
-      best: { select: { bestStars: true } },
-      activity: {
-        select: {
-          id: true,
-          titleEn: true,
-          titleMs: true,
-          engineType: true,
-          items: {
-            where: { kind: "PROMPT" },
-            orderBy: { order: "asc" },
-            take: 1,
-            select: { imageUrl: true },
-          },
-        },
-      },
-    },
-    orderBy: { assignedAt: "desc" },
-  });
-
-  const items = assignments.map((assignment) => ({
-    assignmentId: assignment.id,
-    activityId: assignment.activity.id,
-    titleEn: assignment.activity.titleEn,
-    titleMs: assignment.activity.titleMs,
-    engineType: assignment.activity.engineType,
-    coverImageUrl: assignment.activity.items[0]?.imageUrl ?? null,
-    bestStars: assignment.best?.bestStars ?? 0,
-    completed: (assignment.best?.bestStars ?? 0) > 0,
+  const activities = await listStudentActivities(studentId);
+  if (!activities.ok) return activities;
+  const items = activities.data.map(({ assignmentId, activityId, titleEn, titleMs, engineType, category, coverImageUrl, bestStars }) => ({
+    assignmentId, activityId, titleEn, titleMs, engineType, category: category ?? "", coverImageUrl, bestStars,
+    completed: bestStars > 0,
   }));
 
   return {
@@ -132,7 +109,7 @@ export async function getStudentActivity(
   studentId: string,
   assignmentId: string,
 ): Promise<ServiceResult<StudentActivityContent>> {
-  const assignment = await prisma.assignment.findFirst({
+  const assignment = await repo.assignment.findFirst({
     where: { id: assignmentId, studentId, activity: { deletedAt: null } },
     include: {
       activity: {

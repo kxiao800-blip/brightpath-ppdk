@@ -49,14 +49,14 @@ export default function PicturePicker({ label, value, token, onChange, onBusyCha
   }
 
   return (
-    <div className="flex min-w-0 flex-col gap-1 text-xs font-semibold text-slate-600">
+    <div className="flex min-w-0 flex-col gap-1 text-[0.9375rem] font-semibold">
       <label htmlFor={id}>{label}</label>
       <select
         id={id}
         value={value}
         onChange={(event) => onChange(event.target.value)}
         disabled={busy}
-        className="min-h-12 rounded-xl border-2 border-slate-300 bg-white px-3 font-normal"
+        className="bp-field"
       >
         {uploaded && <option value={value}>Uploaded picture</option>}
         {GALLERY_CATEGORIES.map((category) => {
@@ -83,11 +83,11 @@ export default function PicturePicker({ label, value, token, onChange, onBusyCha
             event.target.value = "";
             if (file) void upload(file);
           }}
-          className="max-w-full text-xs"
+          className="max-w-full text-sm"
         />
       </label>
       {busy && <p role="status">Uploading picture…</p>}
-      {error && <p role="alert" className="text-rose-700">{error}</p>}
+      {error && <p role="alert" className="text-clay">{error}</p>}
     </div>
   );
 }

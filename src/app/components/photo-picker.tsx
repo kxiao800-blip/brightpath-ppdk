@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { IMAGE_TYPES, MAX_IMAGE_BYTES } from "@/lib/image-upload";
+import { Icon } from "./icons";
 
 /**
  * Profile-photo picker for staff (teacher own portrait, student photo).
@@ -57,23 +58,19 @@ export default function PhotoPicker({
 
   return (
     <div className="flex flex-wrap items-center gap-4">
-      <span className="flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-full bg-slate-100 text-3xl ring-4 ring-white shadow">
+      <span className="flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-full bg-lake-wash text-lake">
         {value ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img src={value} alt="" className="h-full w-full object-cover" />
         ) : (
-          <span aria-hidden>📷</span>
+          <Icon name="content" className="h-9 w-9" />
         )}
       </span>
       <div className="flex min-w-0 flex-col gap-2">
-        <span className="text-sm font-bold text-slate-700">{label}</span>
+        <span className="font-semibold">{label}</span>
         <div className="flex flex-wrap items-center gap-2">
           <label
-            className={`flex min-h-12 cursor-pointer items-center rounded-xl px-4 text-sm font-bold transition ${
-              busy
-                ? "cursor-wait bg-slate-200 text-slate-500"
-                : "bg-sky-100 text-sky-800 hover:bg-sky-200"
-            }`}
+            className={`bp-btn focus-within:outline-4 focus-within:outline-sun-deep ${busy ? "cursor-wait opacity-50" : "cursor-pointer"}`}
           >
             {busy ? "Uploading…" : value ? "Change photo" : "Upload photo"}
             <input
@@ -94,15 +91,15 @@ export default function PhotoPicker({
               type="button"
               disabled={busy}
               onClick={() => onChange(null)}
-              className="min-h-12 rounded-xl bg-slate-200 px-4 text-sm font-bold text-slate-700 transition active:scale-95 disabled:opacity-40"
+              className="bp-btn bp-btn-quiet"
             >
               Remove
             </button>
           )}
         </div>
-        <p className="text-xs text-slate-500">PNG, JPEG or WebP up to 3 MB.</p>
+        <p className="text-sm text-soft">PNG, JPEG or WebP up to 3 MB.</p>
         {error && (
-          <p role="alert" className="text-xs font-semibold text-rose-700">
+          <p role="alert" className="text-sm font-medium text-clay">
             {error}
           </p>
         )}

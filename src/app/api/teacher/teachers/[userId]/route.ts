@@ -25,6 +25,7 @@ export async function PATCH(
   const body = await readJson<{
     name?: string;
     email?: string;
+    staffId?: string | null;
     newPassword?: string;
     photoUrl?: string | null;
   }>(req);
@@ -40,6 +41,6 @@ export async function PATCH(
     return toResponse(await resetPassword(role, userId, body.newPassword));
   }
   return toResponse(
-    await updateTeacherProfile(role, userId, { name: body.name, email: body.email }),
+    await updateTeacherProfile(role, userId, body),
   );
 }

@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import "../helpers/load-env";
-import { prisma } from "@/lib/db";
+import { closeDatabase, repo } from "@/lib/repositories";
 import { signStudentSession } from "@/lib/jwt";
 import { loginStaff } from "@/lib/services/auth";
 import { sha256Hex } from "@/lib/api-helpers";
@@ -259,14 +259,14 @@ beforeAll(async () => {
   if (!adminLogin.ok) throw new Error(adminLogin.error);
   adminToken = adminLogin.data.token;
 
-  const activity = await prisma.activity.findFirst({
+  const activity = await repo.learningActivity.findFirst({
     where: { deletedAt: null },
     orderBy: { createdAt: "asc" },
     select: { id: true },
   });
   if (!activity) throw new Error("Seed data missing: run npm run db:seed first");
 
-  const klass = await prisma.class.create({
+  const klass = await repo.learningClass.create({
     data: {
       name: "Security Matrix Class",
       classCode: `SMX${Date.now().toString(36).slice(-3).toUpperCase()}`,
@@ -275,22 +275,22 @@ beforeAll(async () => {
   classId = klass.id;
   classCode = klass.classCode;
 
-  const studentA = await prisma.student.create({
+  const studentA = await repo.student.create({
     data: { displayName: "Matrix Kid A", avatar: "cat", classId },
   });
   studentAId = studentA.id;
 
-  const studentB = await prisma.student.create({
+  const studentB = await repo.student.create({
     data: { displayName: "Matrix Kid B", avatar: "fox", classId },
   });
   studentBId = studentB.id;
 
-  const bindingA = await prisma.deviceBinding.create({
+  const bindingA = await repo.deviceBinding.create({
     data: { studentId: studentAId, tokenHash: sha256Hex(`matrix-device-${studentAId}`) },
   });
   bindingAId = bindingA.id;
 
-  const assignmentB = await prisma.assignment.create({
+  const assignmentB = await repo.assignment.create({
     data: { activityId: activity.id, studentId: studentBId, difficulty: "NORMAL" },
   });
   assignmentBId = assignmentB.id;
@@ -300,22 +300,22 @@ beforeAll(async () => {
 
 afterAll(async () => {
   if (studentBId) {
-    await prisma.assignmentBest.deleteMany({ where: { studentId: studentBId } });
-    await prisma.activityResult.deleteMany({ where: { studentId: studentBId } });
-    await prisma.assignment.deleteMany({ where: { studentId: studentBId } });
+    await repo.studentReward.deleteMany({ where: { studentId: studentBId } });
+    await repo.activityAttempt.deleteMany({ where: { studentId: studentBId } });
+    await repo.assignment.deleteMany({ where: { studentId: studentBId } });
   }
   if (studentAId) {
-    await prisma.deviceBinding.deleteMany({ where: { studentId: studentAId } });
+    await repo.deviceBinding.deleteMany({ where: { studentId: studentAId } });
   }
   if (studentBId) {
-    await prisma.deviceBinding.deleteMany({ where: { studentId: studentBId } });
+    await repo.deviceBinding.deleteMany({ where: { studentId: studentBId } });
   }
   const ids = [studentAId, studentBId].filter(Boolean);
   if (ids.length > 0) {
-    await prisma.student.deleteMany({ where: { id: { in: ids } } });
+    await repo.student.deleteMany({ where: { id: { in: ids } } });
   }
-  if (classId) await prisma.class.deleteMany({ where: { id: classId } });
-  await prisma.$disconnect();
+  if (classId) await repo.learningClass.deleteMany({ where: { id: classId } });
+  await closeDatabase();
 });
 
 describe("staff API surface rejects the wrong caller", () => {
@@ -362,7 +362,7 @@ describe("staff API surface rejects the wrong caller", () => {
     );
     expect(teacherReset.status).toBe(403);
 
-    const noAccidentalWrite = await prisma.class.findFirst({
+    const noAccidentalWrite = await repo.learningClass.findFirst({
       where: { name: "Matrix Denied" },
     });
     expect(noAccidentalWrite).toBeNull();
@@ -402,7 +402,7 @@ describe("binding confirmation never trusts the tablet alone", () => {
     expect(res.status).toBe(400);
     expect(Object.keys(await res.json())).toEqual(["error"]);
     expect(
-      await prisma.deviceBinding.count({ where: { studentId: studentBId, status: "ACTIVE" } }),
+      await repo.deviceBinding.count({ where: { studentId: studentBId, status: "ACTIVE" } }),
     ).toBe(0);
   });
 
@@ -417,7 +417,7 @@ describe("binding confirmation never trusts the tablet alone", () => {
     expect(res.status).toBe(401);
     expect(Object.keys(await res.json())).toEqual(["error"]);
     expect(
-      await prisma.deviceBinding.count({ where: { studentId: studentBId, status: "ACTIVE" } }),
+      await repo.deviceBinding.count({ where: { studentId: studentBId, status: "ACTIVE" } }),
     ).toBe(0);
   });
 
@@ -436,7 +436,7 @@ describe("binding confirmation never trusts the tablet alone", () => {
     expect(Object.keys(body)).toEqual(["student"]);
     expect(body.student?.displayName).toBe("Matrix Kid B");
 
-    const created = await prisma.deviceBinding.findFirst({
+    const created = await repo.deviceBinding.findFirst({
       where: { studentId: studentBId, status: "ACTIVE" },
     });
     expect(created).not.toBeNull();
@@ -481,6 +481,6 @@ describe("cross-student isolation", () => {
       ),
     );
     expect(res.status).toBe(404);
-    expect(await prisma.activityResult.count({ where: { assignmentId: assignmentBId } })).toBe(0);
+    expect(await repo.activityAttempt.count({ where: { assignmentId: assignmentBId } })).toBe(0);
   });
 });

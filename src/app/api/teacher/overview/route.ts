@@ -1,6 +1,6 @@
 import { authenticate, forbidden, unauthorized } from "@/lib/rbac";
-import { staffActor } from "@/lib/services/class-access";
-import { prisma } from "@/lib/db";
+import { staffActor, visibleClassIds } from "@/lib/services/class-access";
+import { repo } from "@/lib/repositories";
 
 /**
  * GET /api/teacher/overview — the counts the dashboard home shows at a glance
@@ -13,24 +13,17 @@ export async function GET(req: Request): Promise<Response> {
   const actor = staffActor(auth);
   if (!actor) return forbidden();
 
-  const ownedClasses =
-    actor.role === "admin"
-      ? null
-      : await prisma.class.findMany({
-          where: { teacherId: actor.userId },
-          select: { id: true },
-        });
-  const classIds = ownedClasses?.map((klass) => klass.id) ?? null;
+  const classIds = await visibleClassIds(actor);
   const studentFilter = classIds ? { classId: { in: classIds } } : {};
 
   const [classes, students, activities, assignments, results] = await Promise.all([
-    classIds ? Promise.resolve(classIds.length) : prisma.class.count(),
-    prisma.student.count({ where: { deletedAt: null, ...studentFilter } }),
-    prisma.activity.count({ where: { deletedAt: null } }),
-    prisma.assignment.count({
+    classIds ? Promise.resolve(classIds.length) : repo.learningClass.count(),
+    repo.student.count({ where: { deletedAt: null, ...studentFilter } }),
+    repo.learningActivity.count({ where: { deletedAt: null } }),
+    repo.assignment.count({
       where: classIds ? { student: { classId: { in: classIds } } } : {},
     }),
-    prisma.activityResult.count({
+    repo.activityAttempt.count({
       where: classIds
         ? { assignment: { student: { classId: { in: classIds } } } }
         : {},

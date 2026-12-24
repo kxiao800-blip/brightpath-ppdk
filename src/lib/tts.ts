@@ -30,13 +30,6 @@ export interface VoiceLike {
   localService?: boolean;
 }
 
-export interface SpeechAvailability {
-  /** Web Speech API present on this device. */
-  supported: boolean;
-  english: boolean;
-  malay: boolean;
-}
-
 export interface SpeechStep {
   text: string;
   lang: SpeechLanguage;
@@ -180,12 +173,6 @@ export function waitForVoices(timeoutMs = 1200): Promise<SpeechSynthesisVoice[]>
   });
 }
 
-/** Voice availability of the current device (empty list = none installed). */
-export function getSpeechAvailability(): SpeechAvailability {
-  if (!isSpeechSupported()) return { supported: false, english: false, malay: false };
-  const voices = window.speechSynthesis.getVoices() as SpeechSynthesisVoice[];
-  return { supported: true, ...voiceAvailability(voices) };
-}
 
 let speechToken = 0;
 let recording: HTMLAudioElement | null = null;

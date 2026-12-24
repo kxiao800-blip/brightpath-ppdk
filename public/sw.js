@@ -11,7 +11,7 @@
  *  - the page can ask for extra URLs to be cached after download
  *    (T7.5 course download: pictures/audio of assigned activities).
  */
-const CACHE = "brightpath-shell-v5";
+const CACHE = "brightpath-shell-v10";
 const NETWORK_TIMEOUT_MS = 4000;
 
 const APP_SHELL = [
@@ -22,13 +22,9 @@ const APP_SHELL = [
   "/icons/icon-512.png",
   "/icons/icon-maskable-512.png",
   "/gallery/apple.jpg",
-  "/gallery/apple.svg",
   "/gallery/baby.png",
-  "/gallery/baby.svg",
   "/gallery/bag.jpg",
-  "/gallery/bag.svg",
   "/gallery/ball.jpg",
-  "/gallery/ball.svg",
   "/gallery/banana.jpg",
   "/gallery/bird.jpg",
   "/gallery/book.jpg",
@@ -36,30 +32,22 @@ const APP_SHELL = [
   "/gallery/bread.jpg",
   "/gallery/butterfly.jpg",
   "/gallery/car.jpg",
-  "/gallery/car.svg",
   "/gallery/cat.jpg",
-  "/gallery/cat.svg",
   "/gallery/chair.jpg",
   "/gallery/circle.png",
-  "/gallery/circle.svg",
   "/gallery/cloud.png",
   "/gallery/crescent.png",
   "/gallery/cup.jpg",
-  "/gallery/cup.svg",
   "/gallery/diamond.png",
   "/gallery/dog.jpg",
-  "/gallery/dog.svg",
   "/gallery/door.png",
   "/gallery/ear.png",
   "/gallery/egg.jpg",
   "/gallery/elephant.jpg",
   "/gallery/eye.png",
   "/gallery/father.png",
-  "/gallery/father.svg",
   "/gallery/fish.jpg",
-  "/gallery/fish.svg",
   "/gallery/flower.png",
-  "/gallery/flower.svg",
   "/gallery/frog.jpg",
   "/gallery/girl.png",
   "/gallery/hand.png",
@@ -74,10 +62,51 @@ const APP_SHELL = [
   "/gallery/letter-d.svg",
   "/gallery/letter-e.svg",
   "/gallery/letter-f.svg",
+  "/gallery/letter-g.svg",
+  "/gallery/letter-h.svg",
+  "/gallery/letter-i.svg",
+  "/gallery/letter-j.svg",
+  "/gallery/letter-k.svg",
+  "/gallery/letter-l.svg",
+  "/gallery/letter-m.svg",
+  "/gallery/letter-n.svg",
+  "/gallery/letter-o.svg",
+  "/gallery/letter-p.svg",
+  "/gallery/letter-q.svg",
+  "/gallery/letter-r.svg",
+  "/gallery/letter-s.svg",
+  "/gallery/letter-t.svg",
+  "/gallery/letter-u.svg",
+  "/gallery/letter-v.svg",
+  "/gallery/letter-w.svg",
+  "/gallery/letter-x.svg",
+  "/gallery/letter-y.svg",
+  "/gallery/letter-z.svg",
+  "/gallery/pattern-1.svg",
+  "/gallery/pattern-2.svg",
+  "/gallery/pattern-3.svg",
+  "/gallery/pattern-4.svg",
+  "/gallery/pattern-5.svg",
+  "/gallery/pattern-6.svg",
+  "/gallery/plus-1-1.svg",
+  "/gallery/plus-1-2.svg",
+  "/gallery/plus-2-2.svg",
+  "/gallery/plus-3-2.svg",
+  "/gallery/plus-4-2.svg",
+  "/gallery/plus-4-3.svg",
+  "/gallery/plus-5-3.svg",
+  "/gallery/plus-5-5.svg",
+  "/gallery/minus-2-1.svg",
+  "/gallery/minus-3-1.svg",
+  "/gallery/minus-4-2.svg",
+  "/gallery/minus-5-2.svg",
+  "/gallery/minus-6-2.svg",
+  "/gallery/minus-7-3.svg",
+  "/gallery/minus-8-2.svg",
+  "/gallery/minus-10-3.svg",
   "/gallery/lion.jpg",
   "/gallery/milk.jpg",
   "/gallery/mother.png",
-  "/gallery/mother.svg",
   "/gallery/nose.png",
   "/gallery/octagon.png",
   "/gallery/orange.jpg",
@@ -86,11 +115,8 @@ const APP_SHELL = [
   "/gallery/pencil.jpg",
   "/gallery/pentagon.png",
   "/gallery/puzzle-jungle.jpg",
-  "/gallery/puzzle-jungle.svg",
   "/gallery/puzzle-sea.jpg",
-  "/gallery/puzzle-sea.svg",
   "/gallery/puzzle-space.jpg",
-  "/gallery/puzzle-space.svg",
   "/gallery/rabbit.jpg",
   "/gallery/rain.png",
   "/gallery/rectangle.png",
@@ -99,21 +125,15 @@ const APP_SHELL = [
   "/gallery/semicircle.png",
   "/gallery/shirt.jpg",
   "/gallery/shoe.jpg",
-  "/gallery/shoe.svg",
   "/gallery/socks.jpg",
   "/gallery/spoon.jpg",
-  "/gallery/spoon.svg",
   "/gallery/square.png",
-  "/gallery/square.svg",
   "/gallery/star.png",
-  "/gallery/star.svg",
   "/gallery/sun.png",
-  "/gallery/sun.svg",
   "/gallery/table.jpg",
   "/gallery/trapezoid.png",
   "/gallery/tree.png",
   "/gallery/triangle.png",
-  "/gallery/triangle.svg",
   "/gallery/window.png",
 ];
 
@@ -132,7 +152,7 @@ self.addEventListener("activate", (event) => {
       .keys()
       .then((keys) =>
         Promise.all(
-          keys.filter((key) => key !== CACHE).map((key) => caches.delete(key))
+          keys.filter((key) => key.startsWith("brightpath-shell-") && key !== CACHE).map((key) => caches.delete(key))
         )
       )
       .then(() => self.clients.claim())
@@ -142,12 +162,22 @@ self.addEventListener("activate", (event) => {
 self.addEventListener("message", (event) => {
   const data = event.data;
   if (!data || data.type !== "CACHE_URLS" || !Array.isArray(data.urls)) return;
-  const urls = data.urls.filter(
-    (url) => typeof url === "string" && url.startsWith("/")
-  );
+  const urls = new Set();
+  for (const path of data.urls) {
+    if (typeof path !== "string" || !path.startsWith("/")) continue;
+    try {
+      const url = new URL(path, self.location.origin);
+      if (url.origin !== self.location.origin || url.pathname.startsWith("/api/")) continue;
+      urls.add(url.href);
+    } catch {
+      // Ignore an invalid asset without interrupting the rest of the download.
+    }
+  }
   event.waitUntil(
     caches.open(CACHE).then((cache) =>
-      Promise.all(urls.map((url) => cache.add(url).catch(() => null)))
+      Promise.allSettled([...urls].map(async (url) => {
+        if (!(await cache.match(url))) await cache.add(url);
+      }))
     )
   );
 });

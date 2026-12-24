@@ -1,5 +1,6 @@
 "use client";
 
+import type { StudentReportRow as StudentRow, ClassReport } from "@/lib/services/reports";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
@@ -7,7 +8,8 @@ import {
   getStaffSession,
   type StaffSession,
 } from "@/lib/staff-session";
-import { avatarEmoji } from "@/lib/avatar";
+import AvatarPhoto from "@/app/components/avatar-photo";
+import StaffLoading from "@/app/components/staff-loading";
 
 /**
  * Class report (T8.2, PRD F8): three-layer colour coding so a teacher can
@@ -17,29 +19,6 @@ import { avatarEmoji } from "@/lib/avatar";
  * Deliberately no "N items not synced" wording anywhere: a teacher's browser
  * cannot know what is still queued on a child's tablet.
  */
-
-interface StudentRow {
-  id: string;
-  displayName: string;
-  avatar: string;
-  photoUrl: string | null;
-  bound: boolean;
-  assignedCount: number;
-  completedCount: number;
-  progressPercent: number;
-  totalStars: number;
-  lastActiveAt: string | null;
-  daysInactive: number | null;
-  level: "green" | "yellow" | "red" | "none";
-}
-
-interface ClassReport {
-  classId: string;
-  className: string;
-  classCode: string;
-  summary: { green: number; yellow: number; red: number; none: number };
-  students: StudentRow[];
-}
 
 interface ClassRow {
   id: string;
@@ -55,10 +34,10 @@ const LEVEL_ORDER: Record<StudentRow["level"], number> = {
 };
 
 const LEVEL_STYLES: Record<StudentRow["level"], { ring: string; dot: string; label: string }> = {
-  red: { ring: "border-l-rose-500", dot: "bg-rose-500", label: "Needs attention" },
-  yellow: { ring: "border-l-amber-400", dot: "bg-amber-400", label: "Getting there" },
-  green: { ring: "border-l-emerald-500", dot: "bg-emerald-500", label: "On track" },
-  none: { ring: "border-l-slate-300", dot: "bg-slate-300", label: "Nothing assigned" },
+  red: { ring: "border-l-clay", dot: "bg-clay", label: "Needs attention" },
+  yellow: { ring: "border-l-sun", dot: "bg-sun", label: "Getting there" },
+  green: { ring: "border-l-leaf", dot: "bg-leaf", label: "On track" },
+  none: { ring: "border-l-[#9db3b9]", dot: "bg-[#9db3b9]", label: "Nothing assigned" },
 };
 
 function activityText(row: StudentRow): string {
@@ -134,29 +113,24 @@ export default function ReportsPage() {
   }, [report]);
 
   if (!staff) {
-    return (
-      <section className="mx-auto max-w-2xl rounded-3xl bg-white p-8 text-center shadow">
-        <p className="text-lg font-semibold text-slate-700">Loading…</p>
-      </section>
-    );
+    return <StaffLoading />;
   }
 
   return (
-    <section className="mx-auto flex max-w-4xl flex-col gap-6">
+    <section className="flex flex-col gap-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-slate-800">Class report</h1>
-          <p className="text-sm text-slate-600">
-            Red rows need a teacher&apos;s attention first. A child turns red
-            below 60% completion or after 14 quiet days.
+          <h1 className="text-3xl font-bold">Class report</h1>
+          <p className="mt-1 text-soft">
+            Children with under 60% completion or 14 days of inactivity appear first.
           </p>
         </div>
-        <label className="flex items-center gap-2 text-sm font-semibold text-slate-700">
+        <label className="flex min-w-0 max-w-full items-center gap-2 text-[0.9375rem] font-semibold">
           Class
           <select
             value={classId}
             onChange={(event) => setClassId(event.target.value)}
-            className="min-h-12 rounded-xl border-2 border-slate-300 px-3 text-sm"
+            className="bp-field"
           >
             {classes.map((klass) => (
               <option key={klass.id} value={klass.id}>
@@ -168,28 +142,29 @@ export default function ReportsPage() {
       </div>
 
       {error && (
-        <p role="alert" className="rounded-xl bg-rose-100 px-4 py-3 text-rose-700">
+        <p role="alert" className="bp-note bp-note-error">
           {error}
         </p>
       )}
 
       {report && (
         <>
-          <div className="flex flex-wrap gap-3">
+          <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
             {(["red", "yellow", "green", "none"] as const).map((level) => (
               <span
                 key={level}
-                className="flex items-center gap-2 rounded-2xl bg-white px-4 py-3 text-sm font-semibold text-slate-700 shadow"
+                className="bp-panel grid grid-cols-[auto_1fr] items-center gap-2 px-3 py-3 text-sm font-semibold sm:flex sm:px-4"
               >
                 <span className={`h-3 w-3 rounded-full ${LEVEL_STYLES[level].dot}`} />
-                {LEVEL_STYLES[level].label}: {report.summary[level]}
+                {LEVEL_STYLES[level].label}
+                <strong className="col-span-2 text-2xl tabular-nums sm:ml-auto sm:text-xl">{report.summary[level]}</strong>
               </span>
             ))}
           </div>
 
           {sortedStudents.length === 0 ? (
-            <p className="rounded-3xl bg-white p-8 text-center text-slate-600 shadow">
-              This class has no students yet.
+            <p className="rounded-3xl bg-white p-8 text-center text-soft shadow">
+              This class has no children yet.
             </p>
           ) : (
             <ul className="flex flex-col gap-3">
@@ -198,38 +173,32 @@ export default function ReportsPage() {
                 return (
                   <li
                     key={student.id}
-                    className={`flex flex-wrap items-center gap-4 rounded-2xl border-l-8 bg-white p-4 shadow ${style.ring}`}
+                    className={`bp-report flex flex-wrap items-center gap-3 rounded-2xl border-l-4 bg-white p-4 sm:gap-5 sm:p-5 ${style.ring}`}
                   >
-                    <span className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-amber-50 text-3xl ring-2 ring-amber-200">
-                      {student.photoUrl ? (
-                        // eslint-disable-next-line @next/next/no-img-element
-                        <img src={student.photoUrl} alt="" className="h-full w-full object-cover" />
-                      ) : (
-                        <span aria-hidden>{avatarEmoji(student.avatar)}</span>
-                      )}
+                    <span className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-sun-wash text-3xl">
+                      <AvatarPhoto avatar={student.avatar} photoUrl={student.photoUrl} />
                     </span>
                     <div className="min-w-0 flex-1">
-                      <p className="flex items-center gap-2 font-bold text-slate-800">
+                      <p className="flex flex-wrap items-center gap-2 break-words font-bold text-ink">
                         {student.displayName}
-                        <span className={`h-2.5 w-2.5 rounded-full ${style.dot}`} />
-                        <span className="text-xs font-semibold text-slate-500">
+                        <span className="inline-flex items-center gap-2 text-sm font-semibold text-soft">
+                          <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${style.dot}`} />
                           {style.label}
                         </span>
                       </p>
-                      <p className="text-xs text-slate-500">
-                        {student.completedCount}/{student.assignedCount} activities ·{" "}
-                        {student.totalStars} stars · {activityText(student)}
+                      <p className="text-sm text-soft">
+                        {student.completedCount}/{student.assignedCount} activities, {student.totalStars} stars. {activityText(student)}
                       </p>
-                      <div className="mt-2 h-2 w-full max-w-xs overflow-hidden rounded-full bg-slate-100">
+                      <div className="mt-2 h-2 w-full max-w-xs overflow-hidden rounded-full bg-mist">
                         <div
-                          className={`h-full ${style.dot}`}
+                          className={`bp-meter h-full rounded-full ${style.dot}`}
                           style={{ width: `${Math.min(100, student.progressPercent)}%` }}
                         />
                       </div>
                     </div>
                     <Link
                       href={`/teacher/students/${student.id}`}
-                      className="min-h-12 rounded-xl bg-slate-200 px-5 py-3 text-sm font-bold text-slate-700 transition active:scale-95"
+                      className="bp-btn"
                     >
                       Open
                     </Link>

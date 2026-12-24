@@ -1,14 +1,12 @@
-import bcrypt from "bcryptjs";
-import { prisma } from "@/lib/db";
+import { isUniqueViolation, repo } from "@/lib/repositories";
+import { verifyStaff } from "@/lib/services/auth";
 
 /**
  * Binding service (PRD F1) — device binding business logic.
  *
- * The Neon HTTP driver does not support interactive transactions, so all
- * writes follow a find-then-create pattern. The partial unique index
- * DeviceBinding_active_student_unique (migration 0002) is the race-safe
- * backstop: if two devices bind the same student concurrently, the second
- * insert fails with a unique violation and maps to 409.
+ * The unique index DEVICE_BINDING_ACTIVE_UQ is the race-safe backstop: if two
+ * devices bind the same student concurrently, the second insert fails with
+ * ORA-00001 and maps to 409.
  *
  * Teacher one-shot verification (baseline fix #4): teacher credentials are
  * used ONLY to validate this single binding confirmation. No teacher
@@ -27,15 +25,6 @@ export type ServiceResult<T> =
   | { ok: true; data: T }
   | { ok: false; status: number; error: string };
 
-export function isUniqueViolation(error: unknown): boolean {
-  const text = String(
-    (error as { code?: string; message?: string })?.code ??
-      (error as { message?: string })?.message ??
-      error,
-  );
-  return /unique constraint|duplicate key|23505|P2002|P2010/i.test(text);
-}
-
 /** Step 1 of the binding flow: class code -> student avatar wall. */
 export async function listClassStudents(
   classCode: string | undefined,
@@ -47,20 +36,20 @@ export async function listClassStudents(
     return { ok: false, status: 400, error: "Class code is required" };
   }
 
-  const klass = await prisma.class.findFirst({
+  const klass = await repo.learningClass.findFirst({
     where: { classCode: { equals: code, mode: "insensitive" } },
   });
   if (!klass) {
     return { ok: false, status: 404, error: "Class code not found" };
   }
 
-  const students = await prisma.student.findMany({
+  const students = await repo.student.findMany({
     where: { classId: klass.id, deletedAt: null },
     orderBy: { displayName: "asc" },
     select: { id: true, displayName: true, avatar: true, photoUrl: true },
   });
 
-  const activeBindings = await prisma.deviceBinding.findMany({
+  const activeBindings = await repo.deviceBinding.findMany({
     where: { studentId: { in: students.map((s) => s.id) }, status: "ACTIVE" },
     select: { studentId: true },
   });
@@ -87,6 +76,7 @@ export interface ConfirmBindingInput {
   studentId: string | undefined;
   /** SHA-256 hex of the client deviceToken (server never stores raw token). */
   tokenHash: string | undefined;
+  /** Email address or staff ID. */
   teacherEmail: string | undefined;
   teacherPassword: string | undefined;
 }
@@ -100,13 +90,12 @@ export async function confirmBinding(
   const code = input.classCode?.trim();
   const studentId = input.studentId?.trim();
   const tokenHash = input.tokenHash?.trim();
-  const email = input.teacherEmail?.trim().toLowerCase();
 
-  if (!code || !studentId || !tokenHash || !email || !input.teacherPassword) {
+  if (!code || !studentId || !tokenHash || !input.teacherEmail?.trim() || !input.teacherPassword) {
     return { ok: false, status: 400, error: "Missing required fields" };
   }
 
-  const klass = await prisma.class.findFirst({
+  const klass = await repo.learningClass.findFirst({
     where: { classCode: { equals: code, mode: "insensitive" } },
   });
   if (!klass) {
@@ -115,7 +104,7 @@ export async function confirmBinding(
 
   // Student must belong to the given class (prevents cross-class binding);
   // soft-deleted profiles cannot be bound either (T2.3).
-  const student = await prisma.student.findFirst({
+  const student = await repo.student.findFirst({
     where: { id: studentId, classId: klass.id, deletedAt: null },
   });
   if (!student) {
@@ -123,16 +112,12 @@ export async function confirmBinding(
   }
 
   // One-shot teacher verification: verify, never persist, never return.
-  const teacher = await prisma.user.findUnique({ where: { email } });
-  const passwordOk =
-    teacher !== null &&
-    (await bcrypt.compare(input.teacherPassword, teacher.passwordHash));
-  if (!passwordOk) {
+  if (!(await verifyStaff(input.teacherEmail, input.teacherPassword))) {
     return { ok: false, status: 401, error: "Invalid teacher credentials" };
   }
 
   // T3.6: one ACTIVE binding per student — second instance is rejected.
-  const activeForStudent = await prisma.deviceBinding.findFirst({
+  const activeForStudent = await repo.deviceBinding.findFirst({
     where: { studentId: student.id, status: "ACTIVE" },
   });
   if (activeForStudent) {
@@ -146,7 +131,7 @@ export async function confirmBinding(
 
   // A device token may have a stale UNBOUND row from a previous binding
   // (tokenHash is globally unique) — reuse that row instead of inserting.
-  const existingRow = await prisma.deviceBinding.findUnique({
+  const existingRow = await repo.deviceBinding.findUnique({
     where: { tokenHash },
   });
   if (existingRow?.status === "ACTIVE") {
@@ -160,7 +145,7 @@ export async function confirmBinding(
   try {
     if (existingRow) {
       // Rebind same device (possibly to a different student after unbind).
-      await prisma.deviceBinding.update({
+      await repo.deviceBinding.update({
         where: { id: existingRow.id },
         data: {
           studentId: student.id,
@@ -171,13 +156,13 @@ export async function confirmBinding(
         },
       });
     } else {
-      await prisma.deviceBinding.create({
+      await repo.deviceBinding.create({
         data: { studentId: student.id, tokenHash },
       });
     }
   } catch (error) {
-    // Race backstop: concurrent binding to the same student hit the partial
-    // unique index — surface it as the second-instance rejection (T3.6).
+    // Race backstop: concurrent binding to the same student hit the unique
+    // index — surface it as the second-instance rejection (T3.6).
     if (isUniqueViolation(error)) {
       return {
         ok: false,
@@ -217,7 +202,7 @@ export async function resolveStudentSession(
     return { ok: false, status: 401, error: "Device is not bound" };
   }
 
-  const binding = await prisma.deviceBinding.findUnique({
+  const binding = await repo.deviceBinding.findUnique({
     where: { tokenHash: hash },
     include: { student: true },
   });
@@ -228,7 +213,7 @@ export async function resolveStudentSession(
     return { ok: false, status: 401, error: "Device is not bound" };
   }
 
-  await prisma.deviceBinding.update({
+  await repo.deviceBinding.update({
     where: { id: binding.id },
     data: { lastSeenAt: new Date() },
   });

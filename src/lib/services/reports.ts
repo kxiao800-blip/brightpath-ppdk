@@ -1,4 +1,4 @@
-import { prisma } from "@/lib/db";
+import { repo } from "@/lib/repositories";
 import { starsFor } from "@/engines/scoring";
 import type { ServiceResult } from "@/lib/services/binding";
 import {
@@ -156,7 +156,7 @@ export async function getClassReport(
     return { ok: false, status: 403, error: "This class is not assigned to you" };
   }
 
-  const klass = await prisma.class.findUnique({
+  const klass = await repo.learningClass.findUnique({
     where: { id },
     select: { id: true, name: true, classCode: true },
   });
@@ -164,7 +164,7 @@ export async function getClassReport(
     return { ok: false, status: 404, error: "Class not found" };
   }
 
-  const students = await prisma.student.findMany({
+  const students = await repo.student.findMany({
     where: { classId: klass.id, deletedAt: null },
     orderBy: { displayName: "asc" },
     select: { id: true, displayName: true, avatar: true, photoUrl: true },
@@ -185,19 +185,19 @@ export async function getClassReport(
   }
 
   const [assignments, results, bindings] = await Promise.all([
-    prisma.assignment.findMany({
+    repo.assignment.findMany({
       where: { studentId: { in: studentIds } },
       select: {
         studentId: true,
         best: { select: { bestStars: true } },
       },
     }),
-    prisma.activityResult.findMany({
+    repo.activityAttempt.findMany({
       where: { studentId: { in: studentIds } },
       orderBy: { completedAt: "desc" },
       select: { studentId: true, completedAt: true },
     }),
-    prisma.deviceBinding.findMany({
+    repo.deviceBinding.findMany({
       where: { studentId: { in: studentIds }, status: "ACTIVE" },
       select: { studentId: true, lastSeenAt: true },
     }),
@@ -293,7 +293,7 @@ export async function getStudentReport(
     return { ok: false, status: 403, error: "This student is not in your class" };
   }
 
-  const student = await prisma.student.findFirst({
+  const student = await repo.student.findFirst({
     where: { id, deletedAt: null },
     select: {
       id: true,
@@ -309,7 +309,7 @@ export async function getStudentReport(
   }
 
   const [assignments, results, binding] = await Promise.all([
-    prisma.assignment.findMany({
+    repo.assignment.findMany({
       where: { studentId: student.id },
       orderBy: { assignedAt: "desc" },
       select: {
@@ -328,7 +328,7 @@ export async function getStudentReport(
         },
       },
     }),
-    prisma.activityResult.findMany({
+    repo.activityAttempt.findMany({
       where: { studentId: student.id },
       orderBy: { completedAt: "desc" },
       take: 200,
@@ -346,7 +346,7 @@ export async function getStudentReport(
         },
       },
     }),
-    prisma.deviceBinding.findFirst({
+    repo.deviceBinding.findFirst({
       where: { studentId: student.id, status: "ACTIVE" },
       select: { id: true, lastSeenAt: true },
     }),

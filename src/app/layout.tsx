@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import OfflineSync from "./components/OfflineSync";
 import ServiceWorkerRegister from "./components/ServiceWorkerRegister";
+import "@fontsource-variable/lexend";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -14,9 +15,7 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  maximumScale: 1,
-  userScalable: false,
-  themeColor: "#2563eb",
+  themeColor: "#0f6b80",
 };
 
 export default function RootLayout({
