@@ -2,7 +2,9 @@
 
 BrightPath is an offline-capable learning app for children at PPDK USM. This is the CKS221/CSE341 Group 6 implementation for Assignment 1's design.
 
-[Open the student tablet](https://brightpath-ppdk.vercel.app/) · [Staff login](https://brightpath-ppdk.vercel.app/teacher/login) · [Assignment evidence](docs/SUBMISSION.md)
+**First time here?** [Download and set up the Oracle demo](docs/DEPLOYMENT.md#first-run-from-github). On a configured Windows computer, double-click `Start-BrightPath.cmd`. The links below open the app on **your own computer** after it starts.
+
+[Open the student tablet](http://127.0.0.1:3000/) · [Staff login](http://127.0.0.1:3000/teacher/login) · [Assignment evidence](docs/SUBMISSION.md)
 
 ## Try a lesson
 
@@ -11,7 +13,7 @@ BrightPath is an offline-capable learning app for children at PPDK USM. This is 
 3. Open the activities while connected so the tablet can cache the lesson and pictures. Complete a round offline, reconnect and check the stars on `/home/progress`.
 4. Open `/teacher/reports` to review attempts. A replay can improve the best star count for an assignment. It cannot earn those same stars twice.
 
-Administrators sign in through the same staff page. Only an administrator can manage accounts at [Teacher accounts](https://brightpath-ppdk.vercel.app/teacher/teachers).
+Administrators sign in through the same staff page. Only an administrator can manage accounts at [Teacher accounts](http://127.0.0.1:3000/teacher/teachers).
 
 ## Learning library
 
@@ -25,30 +27,29 @@ The [38 preset packs](docs/evidence/learning-library.md) contain **232 question 
 | Communication | 8 | 49 | Ask for a break |
 | Living and social skills | 8 | 44 | Put handwashing steps into practice |
 
-## Database
+## Local demonstration
 
-This version uses **Oracle Database** through node-oracledb Thin in both development and production. Local development uses Oracle Free. Vercel requires a reachable Oracle Cloud database. A developer's localhost is private to that computer.
-
-The live demo linked above stays on its earlier Neon release until the [Oracle Cloud migration](docs/DEPLOYMENT.md) is verified. The one-time importer reads PostgreSQL. The application has no Neon runtime connection. Offline attempts sync to the site where they were recorded.
+The application and Oracle Database Free run on the same computer. Double-click [Start-BrightPath.cmd](Start-BrightPath.cmd) after initial setup. Keep the window open and use the links above. No cloud subscription is needed. Pictures are stored in `local-uploads/`. See [local deployment](docs/DEPLOYMENT.md) for restarting and offline testing.
 
 ## Run locally
 
-Use Node.js 22.12+ and a dedicated Oracle schema with table creation privileges and tablespace quota. From the project root in PowerShell, run
+For a new computer, follow [First run from GitHub](docs/DEPLOYMENT.md#first-run-from-github) to download the project and create the database user. Use Node.js 22.12+ and a dedicated Oracle schema with table creation privileges and tablespace quota. From the project root in PowerShell, run
 
 ```powershell
 npm ci
-Copy-Item .env.example .env
+if (!(Test-Path .env)) { Copy-Item .env.example .env }
 ```
 
-Skip the copy if you already have a local configuration. Set `ORACLE_USER`, `ORACLE_PASSWORD`, `ORACLE_CONNECT_STRING` and a random `JWT_SECRET` in `.env`. For Oracle Free the example service is `localhost:1521/FREEPDB1`.
+Set `ORACLE_USER`, `ORACLE_PASSWORD`, `ORACLE_CONNECT_STRING` and a random `JWT_SECRET` in `.env`. For Oracle Free the example service is `localhost:1521/FREEPDB1`.
 
 ```powershell
 npm run db:setup
 npm run db:seed
-npm run dev
+npm run build
+npm start
 ```
 
-Open [localhost](http://localhost:3000). The fictional seed has admin ID `ADM001`, teachers `TCH001` and `TCH002`, and class codes `SUN2026` and `RAIN2026`. See `TEST_PASSWORD` in [the seed](database/seed.ts) for the local demo. Keep classroom data and credentials out of the demo schema.
+Open [localhost](http://127.0.0.1:3000). The fictional seed has admin ID `ADM001`, teachers `TCH001` and `TCH002`, and class codes `SUN2026` and `RAIN2026`. See `TEST_PASSWORD` in [the seed](database/seed.ts) for the local demo. Keep classroom data and credentials out of the demo schema.
 
 ## Verify changes
 

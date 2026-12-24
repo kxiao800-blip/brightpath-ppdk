@@ -20,3 +20,4 @@ Wallet_*/
 *.pem
 *.sso
 *.p12
+/local-uploads/

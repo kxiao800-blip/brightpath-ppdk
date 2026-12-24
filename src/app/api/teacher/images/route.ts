@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { mkdir, writeFile } from "node:fs/promises";
 import { put } from "@vercel/blob";
 import { authenticate, forbidden, staffRole, unauthorized } from "@/lib/rbac";
 import { IMAGE_TYPES, matchesImageType, MAX_IMAGE_BYTES } from "@/lib/image-upload";
@@ -11,7 +12,7 @@ export async function POST(req: Request): Promise<Response> {
   if (!staffRole(auth)) return forbidden();
 
   const token = process.env.BLOB_READ_WRITE_TOKEN;
-  if (!token) {
+  if (process.env.VERCEL && !token) {
     return Response.json({ error: "Picture upload is not available yet. Choose a library picture." }, { status: 503 });
   }
   if (Number(req.headers.get("content-length")) > MAX_IMAGE_BYTES + 16 * 1024) {
@@ -42,6 +43,11 @@ export async function POST(req: Request): Promise<Response> {
   // Random immutable names avoid overwrites and keep original filenames private.
   const filename = `${randomUUID()}.${extension}`;
   try {
+    if (!process.env.VERCEL) {
+      await mkdir("local-uploads", { recursive: true });
+      await writeFile(`local-uploads/${filename}`, bytes, { flag: "wx" });
+      return Response.json({ url: `/media/${filename}` }, { status: 201 });
+    }
     await put(`teacher-images/${filename}`, Buffer.from(bytes), {
       access: "public",
       token,

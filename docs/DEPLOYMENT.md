@@ -1,34 +1,34 @@
-# Oracle Cloud cutover
+# Local deployment on Windows
 
-The application uses Oracle only. The existing [Vercel demo](https://brightpath-ppdk.vercel.app) is still on its earlier Neon release. Until the target is ready, leave the existing production domain and database in place. [vercel.json](../vercel.json) skips Git builds when Oracle settings are missing. The Next.js configuration also rejects incomplete Vercel settings.
+BrightPath runs on one computer with Oracle Database Free. The app listens on 127.0.0.1. No cloud account or public deployment is required.
 
-## Prepare a separate target
+## First run from GitHub
 
-1. Choose an [Always Free Autonomous Database](https://docs.oracle.com/en-us/iaas/autonomous-database-serverless/doc/autonomous-always-free.html). Create a dedicated empty application schema with login, table creation privileges and tablespace quota. Use the application user for BrightPath.
-2. Use the Oracle Cloud connection descriptor for the low service over TCPS. Keep the local Oracle settings in `.env`. Put only the target credentials in the ignored file `.env.oracle-cloud` using `ORACLE_USER`, `ORACLE_PASSWORD` and `ORACLE_CONNECT_STRING`. For mutual TLS, supply `ORACLE_WALLET_PEM` (contents of ewallet.pem) and `ORACLE_WALLET_PASSWORD`. Keep wallet files outside the checkout.
-3. Run `npm ci` from the root. Check the target before applying the schema. Existing shell variables take precedence over an env file. Leave the application tables empty. Do not run the demo seed.
+Sign in with an account that has access to [the private repository](https://github.com/kxiao800-blip/brightpath-ppdk). On the main branch, select **Code → Download ZIP** and extract the archive, or clone it with Git. Open a terminal in the folder containing `package.json`.
 
-```sh
-node --env-file=.env.oracle-cloud --require tsx/cjs scripts/db-setup.ts
+Install [Node.js](https://nodejs.org/) 22.12 or later and [Oracle Database Free](https://www.oracle.com/database/free/). If you already have a dedicated application schema, use it. Otherwise, connect as a database administrator to the local **FREEPDB1** service in SQL*Plus. For a fresh installation, create a dedicated user once. Choose a private password at the prompt.
+
+```sql
+ACCEPT app_password CHAR PROMPT 'Local BrightPath password: ' HIDE
+SET VERIFY OFF
+CREATE USER BRIGHTPATH IDENTIFIED BY "&app_password" QUOTA 100M ON USERS;
+UNDEFINE app_password
+GRANT CREATE SESSION, CREATE TABLE TO BRIGHTPATH;
 ```
 
-## Rehearse and transfer
+Follow the [setup commands](../README.md#run-locally) using the new user's password. Generate a local JWT secret with `node -p "require('node:crypto').randomBytes(32).toString('hex')"`. Copy the output into `.env` on this computer. Each checkout has its own configuration. Use a separate demo schema for the fictional seed data.
 
-Use the Vercel CLI linked to `xk9/brightpath-ppdk`. The production environment supplies the source `DATABASE_URL`. Run the transfer before adding any Oracle variables to Vercel.
+## Start a demonstration
 
-```sh
-vercel env run -e production -- node --env-file=.env.oracle-cloud --require tsx/cjs scripts/import-neon.ts check
-```
+1. Confirm OracleServiceFREE and the Oracle listener are running. Allow the database to finish starting after a reboot.
+2. Double-click [Start-BrightPath.cmd](../Start-BrightPath.cmd) in the project folder and leave the window open. It installs missing dependencies and builds the application on first use. For a new checkout, complete the [initial setup](../README.md#run-locally) first.
+3. Open the [student screen](http://127.0.0.1:3000/) and [staff login](http://127.0.0.1:3000/teacher/login) in the browser on this computer. Use the same address throughout the demo to keep browser storage consistent.
+4. Stop a foreground server with Ctrl+C. After changing application code, stop the server, run `npm run build` and start again.
 
-The [importer](../scripts/import-neon.ts) reads nine tables in one read-only snapshot. It maps column names, flags and dates, preserves the original IDs and compares each row. The check uses private temporary tables and rolls back. It tests column compatibility. Target constraints are enforced during the actual import.
+## Data and offline use
 
-1. Back up the source, let tablets sync and pause all writes on the old release. Keep writes paused until the new release is verified. A snapshot excludes later changes.
-2. Repeat the command with `apply` instead of `check`. It requires TCPS, locks each target table and aborts if any already has rows. All inserts commit together after verification. Keep the source database intact.
-3. Set the Oracle variables on Vercel, keeping the existing `JWT_SECRET` and optional Blob token. Never use a public environment variable for credentials. Build with `npm run build`. Use a candidate deployment with the production domain held back.
-4. Verify a staff sign-in, administrator access, student binding, lesson counts, historical stars and offline sync with a test student. Promote the verified deployment and reopen writes. If validation fails, keep the earlier deployment live. Reconcile any new writes before switching databases again.
+Oracle stores classes, activities and results. Keep `.env` private. Back up the Oracle schema and the `local-uploads` directory together. Local uploads remain outside Git and survive application rebuilds. No Vercel Blob token is required.
 
-The local rehearsal verified 1,102 records across nine tables. Counts may change before cutover. The cloud import and hosted Oracle sign-in still need verification.
+Open an assigned activity while connected to the local application before testing offline behaviour. Use the browser's offline mode to simulate losing access to the server. Restore connectivity and verify the result in the teacher report. Disconnecting the computer from the internet alone leaves localhost reachable.
 
-## Optional uploads
-
-Connect a public Vercel Blob store to supply `BLOB_READ_WRITE_TOKEN`. Use public teaching illustrations only. PNG, JPEG and WebP uploads up to 3 MB are served through `/media/...`. The bundled gallery works without Blob.
+The earlier public demo is separate. Local changes do not sync to it. Historical evidence may refer to that deployment.

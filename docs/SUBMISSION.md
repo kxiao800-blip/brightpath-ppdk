@@ -1,6 +1,6 @@
 # Group 6 submission checklist
 
-Use the [README](../README.md) for the demo and [deployment notes](DEPLOYMENT.md) for the physical architecture. Confirm the deployed version before presenting. The Oracle Cloud cutover is pending and the earlier Vercel release uses Neon.
+Use the [README](../README.md) for the demo and [deployment notes](DEPLOYMENT.md) for the physical architecture. Demonstrate the local application with Oracle Database Free. The earlier hosted release is historical evidence.
 
 | What to demonstrate | Supporting material |
 | --- | --- |
@@ -10,7 +10,7 @@ Use the [README](../README.md) for the demo and [deployment notes](DEPLOYMENT.md
 | Modifiability | [Engine contract](evidence/T9.5-modularity.md) and [puzzle extension](evidence/T10.1-puzzle.md) |
 | Access restrictions | [Role matrix](evidence/T9.4-security-matrix.md) |
 | Response time and measurement limits | [Performance report](evidence/T9.2-performance.md) |
-| Hosted app and uploads | [Deployment evidence](evidence/T1.6-deployment-and-T10.2-uploads.md) |
+| Earlier hosted app and uploads | [Deployment evidence](evidence/T1.6-deployment-and-T10.2-uploads.md) |
 
 Earlier evidence describes the version tested at the time. Record the exact commit, device, browser and results for the final demonstration. Distinguish desktop emulation from a trial on the target tablet.
 

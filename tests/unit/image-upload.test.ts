@@ -1,3 +1,4 @@
+import { unlink } from "node:fs/promises";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { signStaffSession, signStudentSession } from "@/lib/jwt";
 import { POST } from "@/app/api/teacher/images/route";
@@ -17,6 +18,7 @@ const mediaUrl = `/media/${filename}`;
 const png = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 0]);
 
 beforeEach(() => {
+  vi.stubEnv("VERCEL", "1");
   vi.stubEnv("JWT_SECRET", "test-only-upload-secret-with-enough-entropy");
   vi.stubEnv("BLOB_READ_WRITE_TOKEN", "test-only-blob-token");
   storage.put.mockReset().mockResolvedValue({});
@@ -39,6 +41,22 @@ async function request(file?: File, role: "teacher" | "admin" | "student" = "tea
 }
 
 describe("authenticated picture uploads", () => {
+  it("stores and serves local uploads without cloud access", async () => {
+    vi.stubEnv("VERCEL", undefined);
+    const response = await POST(await request(new File([png], "local.png", { type: "image/png" })));
+    expect(response.status).toBe(201);
+    const { url } = await response.json();
+    expect(url).toMatch(/^\/media\/[0-9a-f-]+\.png$/);
+    const name = url.slice("/media/".length);
+    try {
+      const image = await GET(new Request("http://localhost" + url), { params: Promise.resolve({ filename: name }) });
+      expect(new Uint8Array(await image.arrayBuffer())).toEqual(png);
+      expect(storage.put).not.toHaveBeenCalled();
+      expect(storage.head).not.toHaveBeenCalled();
+    } finally {
+      await unlink("local-uploads/" + name);
+    }
+  });
   it("rejects anonymous and student uploads without touching storage", async () => {
     expect((await POST(new Request("https://example.test", { method: "POST" }))).status).toBe(401);
     expect((await POST(await request(undefined, "student"))).status).toBe(403);
