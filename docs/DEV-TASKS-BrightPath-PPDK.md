@@ -1,5 +1,7 @@
 # BrightPath PPDK 开发任务清单（依据 PRD v3 开发基线）
 
+> 说明（保留历史设计）：本文是原始任务清单；文中 Neon、Vercel、Prisma、Blob 等均为当时方案，不代表当前实现，也不是当前的配置要求。当前提交版仅使用本机 Oracle Database Free 和 `local-uploads` 本地图片目录，安装与演示请参阅[本地运行指南](DEPLOYMENT.md)。
+
 > 课程：CKS221/CSE341 Software Architecture and Design · Group 6
 > 日期：2026-10-22 · 依据：`PRD-BrightPath-PPDK-v3.md`（开发基线，功能/架构/优先级已冻结）
 > 用途：Assignment 2 原型开发的执行清单。**在用户确认前不开始任何编码。**

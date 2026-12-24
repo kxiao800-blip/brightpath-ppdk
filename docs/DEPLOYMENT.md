@@ -48,8 +48,8 @@ If setup stops after creating `.env`, fix the reported issue before resuming at 
 
 ## Data and offline use
 
-Oracle stores classes, activities and results. Keep `.env` private. Back up the Oracle schema and the `local-uploads` directory together. Local uploads remain outside Git and survive application rebuilds. No Vercel Blob token is required.
+Oracle stores classes, activities and results. Keep `.env` private. Back up the Oracle schema and the `local-uploads` directory together. Local uploads remain outside Git and survive application rebuilds.
 
 Open an assigned activity while connected to the local application before testing offline behaviour. Use the browser's offline mode to simulate losing access to the server. Restore connectivity and verify the result in the teacher report. Disconnecting the computer from the internet alone leaves localhost reachable.
 
-The earlier public demo is separate. Local changes do not sync to it. Historical evidence may refer to that deployment.
+Each installation has its own Oracle schema and uploads. The repository skips automatic hosting builds so a push cannot replace the earlier public demonstration with the local application. That earlier release is documented only as [historical deployment evidence](evidence/T1.6-deployment-and-T10.2-uploads.md).

@@ -1,6 +1,5 @@
 import { randomUUID } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
-import { put } from "@vercel/blob";
 import { authenticate, forbidden, staffRole, unauthorized } from "@/lib/rbac";
 import { IMAGE_TYPES, matchesImageType, MAX_IMAGE_BYTES } from "@/lib/image-upload";
 
@@ -11,10 +10,6 @@ export async function POST(req: Request): Promise<Response> {
   if (!auth) return unauthorized();
   if (!staffRole(auth)) return forbidden();
 
-  const token = process.env.BLOB_READ_WRITE_TOKEN;
-  if (process.env.VERCEL && !token) {
-    return Response.json({ error: "Picture upload is not available yet. Choose a library picture." }, { status: 503 });
-  }
   if (Number(req.headers.get("content-length")) > MAX_IMAGE_BYTES + 16 * 1024) {
     return Response.json({ error: "Pictures must be 3 MB or smaller." }, { status: 413 });
   }
@@ -43,21 +38,11 @@ export async function POST(req: Request): Promise<Response> {
   // Random immutable names avoid overwrites and keep original filenames private.
   const filename = `${randomUUID()}.${extension}`;
   try {
-    if (!process.env.VERCEL) {
-      await mkdir("local-uploads", { recursive: true });
-      await writeFile(`local-uploads/${filename}`, bytes, { flag: "wx" });
-      return Response.json({ url: `/media/${filename}` }, { status: 201 });
-    }
-    await put(`teacher-images/${filename}`, Buffer.from(bytes), {
-      access: "public",
-      token,
-      contentType: file.type,
-      addRandomSuffix: false,
-      cacheControlMaxAge: 31536000,
-    });
+    await mkdir("local-uploads", { recursive: true });
+    await writeFile(`local-uploads/${filename}`, bytes, { flag: "wx" });
     // Same-origin URLs work with the existing offline course cache.
     return Response.json({ url: `/media/${filename}` }, { status: 201 });
   } catch {
-    return Response.json({ error: "Could not upload the picture. Please try again." }, { status: 502 });
+    return Response.json({ error: "Could not upload the picture. Please try again." }, { status: 500 });
   }
 }

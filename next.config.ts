@@ -1,11 +1,5 @@
 import type { NextConfig } from "next";
 
-if (process.env.VERCEL === "1") {
-  for (const key of ["ORACLE_USER", "ORACLE_PASSWORD", "ORACLE_CONNECT_STRING", "JWT_SECRET"]) {
-    if (!process.env[key]) throw new Error(`Missing Vercel setting: ${key}`);
-  }
-}
-
 const nextConfig: NextConfig = {
   // The Oracle driver loads its own files at run time; keep it out of the bundle.
   serverExternalPackages: ["oracledb"],

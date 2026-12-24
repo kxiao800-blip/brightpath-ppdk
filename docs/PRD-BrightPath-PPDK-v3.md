@@ -1,5 +1,7 @@
 # BrightPath PPDK 产品需求文档（PRD v3 — 开发基线 / Baseline）
 
+> 说明（保留历史设计）：本文是原始设计记录；文中 Neon、Vercel、Prisma、Blob 等均为当时方案，不代表当前实现，也不是当前的配置要求。当前提交版仅使用本机 Oracle Database Free 和 `local-uploads` 本地图片目录，安装与演示请参阅[本地运行指南](DEPLOYMENT.md)。
+
 > 课程：CKS221/CSE341 Software Architecture and Design · Group 6
 > 日期：2026-10-22 · 状态：**开发基线（Baseline）——功能、架构与优先级自此冻结，后续开发与 A1/A2 交付以本版为准，不再重制新版本**
 > v2→v3 核心修订：统一日常登录流、换绑双模式（安全/强制解绑）、星星防刷（按分配记录取最高分）、同步改 append-only 删除覆盖规则、教师基础内容 CRUD 升 P0、Modularity P0 可测化、班级码与身份认证分离、离线验收口径限定、Vercel Hobby 条款与儿童隐私核查

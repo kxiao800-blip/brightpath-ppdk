@@ -23,11 +23,11 @@ The library has 38 activities and 232 question groups. The expansion adds 25 act
 
 - Sections 1.3.2-1.3.4 cover the student activity, staff content management and offline support. Teachers decide which tasks appear on a student's tablet.
 - Section 2 calls for evidence of accessibility, modifiability, offline resilience, performance and role separation. The new tests in tests/unit/learning-packs.test.ts exercise both difficulties, incorrect and correct answers, three-star completion, editor validation and the offline asset list. These tests do not measure learning outcomes or prove accessibility for individual children.
-- The development database is Oracle. The Vercel deployment uses Neon PostgreSQL. Mention this difference when presenting the physical view. The classroom interface remains English.
+- The current demonstration uses Oracle Database Free on the same computer as the web server. The classroom interface remains English.
 
 ## Updating an existing installation
 
-For an existing Oracle catalog, run `node --env-file=.env --require tsx/cjs scripts/expand-library.ts`. For a cloud migration, follow [the deployment guide](../DEPLOYMENT.md). Do not seed an existing classroom.
+For an existing Oracle catalog, run `node --env-file=.env --require tsx/cjs scripts/expand-library.ts`. Do not seed an existing classroom.
 
 ## Verification on 24 December 2026
 

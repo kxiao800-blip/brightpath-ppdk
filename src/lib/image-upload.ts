@@ -1,4 +1,4 @@
-/** Shared upload limits. Storage credentials stay in server routes. */
+/** Shared validation for course pictures and profile photos. */
 export const MAX_IMAGE_BYTES = 3 * 1024 * 1024;
 export const IMAGE_TYPES: Record<string, string> = {
   "image/png": "png",

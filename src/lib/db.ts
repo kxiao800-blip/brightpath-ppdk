@@ -4,10 +4,7 @@ import oracledb from "oracledb";
 /**
  * Oracle Database access (A1 Figures 3 and 4): connection pool, statement
  * execution and transactions. Only the repository layer imports this module.
- *
- * node-oracledb runs in Thin mode, i.e. pure JavaScript with no Oracle client
- * to install, so the same code talks to a local Oracle Free database and to
- * Oracle Autonomous Database over TLS from a serverless host.
+ * The driver uses Thin mode without a separate Oracle client.
  */
 
 export type Binds = Record<string, unknown>;
@@ -21,20 +18,12 @@ function required(name: string): string {
   return value;
 }
 
-export function oracleConnection() {
-  const walletContent = process.env.ORACLE_WALLET_PEM?.replace(/\\n/g, "\n");
-  return {
-    user: required("ORACLE_USER"),
-    password: required("ORACLE_PASSWORD"),
-    connectString: required("ORACLE_CONNECT_STRING"),
-    ...(walletContent && { walletContent, walletPassword: required("ORACLE_WALLET_PASSWORD") }),
-  };
-}
-
 function getPool(): Promise<oracledb.Pool> {
   if (!globalForDb.oraclePool) {
     const created = oracledb.createPool({
-      ...oracleConnection(),
+      user: required("ORACLE_USER"),
+      password: required("ORACLE_PASSWORD"),
+      connectString: required("ORACLE_CONNECT_STRING"),
       poolMin: 0,
       poolMax: 4,
       poolIncrement: 1,

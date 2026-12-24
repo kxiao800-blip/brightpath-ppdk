@@ -39,8 +39,6 @@ tsconfig.tsbuildinfo
 next-env.d.ts
 scripts/tmp-*.ts
 
-Wallet_*.zip
-Wallet_*/
 *.pem
 *.sso
 *.p12
