@@ -2,7 +2,12 @@
 
 BrightPath is an offline-capable learning app for children at PPDK USM. This is the CKS221/CSE341 Group 6 implementation for Assignment 1's design.
 
-**First time here?** [Download and set up the Oracle demo](docs/DEPLOYMENT.md#first-run-from-github). On a configured Windows computer, double-click `Start-BrightPath.cmd`. The links below open the app on **your own computer** after it starts.
+## Download and run on Windows
+
+1. Install [Node.js](https://nodejs.org/) 22.12+ and [Oracle Database Free](https://www.oracle.com/database/free/) with SQL*Plus. Keep the local Oracle installation password handy.
+2. [Download the main branch ZIP](https://github.com/kxiao800-blip/brightpath-ppdk/archive/refs/heads/main.zip) with an authorised GitHub account. Extract the archive completely.
+3. Double-click **Start-BrightPath.cmd** in the extracted folder. On a fresh installation, press **Y** to create the local demo. Enter your local Oracle SYSTEM password at the SQL*Plus prompt. Characters stay hidden while typing.
+4. Wait for **Ready** and leave the window open. Use the links below on this computer. The first run needs internet access for npm packages. Subsequent launches use the installed files.
 
 [Open the student tablet](http://127.0.0.1:3000/) · [Staff login](http://127.0.0.1:3000/teacher/login) · [Assignment evidence](docs/SUBMISSION.md)
 
@@ -27,27 +32,9 @@ The [38 preset packs](docs/evidence/learning-library.md) contain **232 question 
 | Communication | 8 | 49 | Ask for a break |
 | Living and social skills | 8 | 44 | Put handwashing steps into practice |
 
-## Local demonstration
-
-The application and Oracle Database Free run on the same computer. Double-click [Start-BrightPath.cmd](Start-BrightPath.cmd) after initial setup. Keep the window open and use the links above. No cloud subscription is needed. Pictures are stored in `local-uploads/`. See [local deployment](docs/DEPLOYMENT.md) for restarting and offline testing.
-
 ## Run locally
 
-For a new computer, follow [First run from GitHub](docs/DEPLOYMENT.md#first-run-from-github) to download the project and create the database user. Use Node.js 22.12+ and a dedicated Oracle schema with table creation privileges and tablespace quota. From the project root in PowerShell, run
-
-```powershell
-npm ci
-if (!(Test-Path .env)) { Copy-Item .env.example .env }
-```
-
-Set `ORACLE_USER`, `ORACLE_PASSWORD`, `ORACLE_CONNECT_STRING` and a random `JWT_SECRET` in `.env`. For Oracle Free the example service is `localhost:1521/FREEPDB1`.
-
-```powershell
-npm run db:setup
-npm run db:seed
-npm run build
-npm start
-```
+The launcher creates the `BRIGHTPATH_DEMO` schema on `localhost:1521/FREEPDB1`, sets up the tables and loads fictional data once. Existing `.env` files are preserved. For custom Oracle services, existing schemas or manual setup, see [local deployment](docs/DEPLOYMENT.md).
 
 Open [localhost](http://127.0.0.1:3000). The fictional seed has admin ID `ADM001`, teachers `TCH001` and `TCH002`, and class codes `SUN2026` and `RAIN2026`. See `TEST_PASSWORD` in [the seed](database/seed.ts) for the local demo. Keep classroom data and credentials out of the demo schema.
 

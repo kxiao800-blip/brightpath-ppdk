@@ -4,9 +4,13 @@ BrightPath runs on one computer with Oracle Database Free. The app listens on 12
 
 ## First run from GitHub
 
-Sign in with an account that has access to [the private repository](https://github.com/kxiao800-blip/brightpath-ppdk). On the main branch, select **Code → Download ZIP** and extract the archive, or clone it with Git. Open a terminal in the folder containing `package.json`.
+Follow the [Windows quick start](../README.md#download-and-run-on-windows). Use Oracle Free with SQL*Plus on PATH and the FREEPDB1 service on port 1521. The launcher asks before creating a dedicated BRIGHTPATH_DEMO user. The SYSTEM password goes directly to SQL*Plus. The app saves its own random password and session secret in the ignored `.env` file. Never submit this file or share a ZIP of a configured installation.
 
-Install [Node.js](https://nodejs.org/) 22.12 or later and [Oracle Database Free](https://www.oracle.com/database/free/). If you already have a dedicated application schema, use it. Otherwise, connect as a database administrator to the local **FREEPDB1** service in SQL*Plus. For a fresh installation, create a dedicated user once. Choose a private password at the prompt.
+The launcher cannot replace an existing database user. When updating a previous download, keep your existing `.env` and `local-uploads` on the same computer. Use the manual path for a different database service or schema.
+
+## Manual setup
+
+Skip this section if automatic setup succeeded. Connect as an administrator to the target pluggable database in SQL*Plus. If you already have a dedicated schema with the required privileges, skip the SQL.
 
 ```sql
 ACCEPT app_password CHAR PROMPT 'Local BrightPath password: ' HIDE
@@ -16,12 +20,29 @@ UNDEFINE app_password
 GRANT CREATE SESSION, CREATE TABLE TO BRIGHTPATH;
 ```
 
-Follow the [setup commands](../README.md#run-locally) using the new user's password. Generate a local JWT secret with `node -p "require('node:crypto').randomBytes(32).toString('hex')"`. Copy the output into `.env` on this computer. Each checkout has its own configuration. Use a separate demo schema for the fictional seed data.
+Open PowerShell in the folder containing `package.json` and run
+
+```powershell
+npm ci
+if (!(Test-Path .env)) { Copy-Item .env.example .env }
+node -p "require('node:crypto').randomBytes(32).toString('hex')"
+```
+
+Set `ORACLE_USER`, `ORACLE_PASSWORD` and `ORACLE_CONNECT_STRING` in `.env`. For a new installation, put the random string in `JWT_SECRET`. Run the following for an empty demo schema only.
+
+```powershell
+npm run db:setup
+npm run db:seed
+npm run build
+npm start
+```
+
+If setup stops after creating `.env`, fix the reported issue before resuming at the failed step. Keep the generated credentials. If `sqlplus` is missing, add Oracle's bin folder to PATH and reopen the launcher. If the demo user already exists, recover the matching `.env` or use a different schema.
 
 ## Start a demonstration
 
 1. Confirm OracleServiceFREE and the Oracle listener are running. Allow the database to finish starting after a reboot.
-2. Double-click [Start-BrightPath.cmd](../Start-BrightPath.cmd) in the project folder and leave the window open. It installs missing dependencies and builds the application on first use. For a new checkout, complete the [initial setup](../README.md#run-locally) first.
+2. Double-click [Start-BrightPath.cmd](../Start-BrightPath.cmd) in the project folder and leave the window open. It installs missing dependencies and builds the application on first use.
 3. Open the [student screen](http://127.0.0.1:3000/) and [staff login](http://127.0.0.1:3000/teacher/login) in the browser on this computer. Use the same address throughout the demo to keep browser storage consistent.
 4. Stop a foreground server with Ctrl+C. After changing application code, stop the server, run `npm run build` and start again.
 
