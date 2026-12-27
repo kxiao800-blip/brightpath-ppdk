@@ -91,6 +91,7 @@ export default function BindPage() {
       });
       const data = (await res.json()) as { error?: string };
       if (!res.ok) {
+        setTeacherPassword("");
         setError(data.error ?? "Binding failed");
         return;
       }
@@ -236,7 +237,7 @@ export default function BindPage() {
               <h1 className="text-2xl font-bold">Teacher, is this {selected.displayName}?</h1>
             </div>
             <p className="text-base text-soft">
-              Your sign-in is checked once and never kept on this tablet.
+              Only the teacher assigned to this class or an administrator can confirm. Your sign-in is checked once.
             </p>
             <label>
               <span className="bp-label">Email or staff ID</span>

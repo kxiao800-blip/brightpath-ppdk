@@ -36,8 +36,9 @@ let raviId = "";
 const studentIds: string[] = [];
 
 beforeAll(async () => {
+  const teacher = await repo.user.findUniqueOrThrow({ where: { email: TEACHER_OK.email } });
   const klass = await repo.learningClass.create({
-    data: { name: "Binding Test Class", classCode: TEST_CODE },
+    data: { name: "Binding Test Class", classCode: TEST_CODE, teacherId: teacher.id },
   });
   classId = klass.id;
   for (const [name, avatar] of [
@@ -115,6 +116,17 @@ describe("T3.2 step 1: class code -> avatar wall", () => {
 });
 
 describe("T3.2 step 2: teacher-confirmed binding", () => {
+  it("requires an administrator when the class has no assigned teacher", async () => {
+    const input = {
+      classCode: OTHER_CODE, studentId: raviId, tokenHash: hash(randomUUID()),
+      teacherPassword: TEACHER_OK.password,
+    };
+    expect(await confirmBinding({ ...input, teacherEmail: TEACHER_OK.email }))
+      .toMatchObject({ ok: false, status: 403 });
+    expect(await confirmBinding({ ...input, teacherEmail: "ADM001" }))
+      .toMatchObject({ ok: true });
+  });
+
   it("binds a student after valid teacher verification and stores only the token hash", async () => {
     const token = randomUUID();
     const result = await confirmBinding({

@@ -14,7 +14,7 @@ BrightPath is an offline-capable learning app for children at PPDK USM. This is 
 ## Try a lesson
 
 1. Sign in as a teacher. Under **Content**, choose a pack or create one with the picture library. Assign it to a child or class and choose Easy or Normal.
-2. On a tablet, open `/bind`, enter the class code, choose the child's avatar and confirm with a teacher present.
+2. Open `/bind`, enter the class code and choose the child's avatar. Only the assigned class teacher or an administrator can confirm binding or release the device. For an unassigned class, ask an administrator.
 3. Open the activities while connected so the tablet can cache the lesson and pictures. Complete a round offline, reconnect and check the stars on `/home/progress`.
 4. Open `/teacher/reports` to review attempts. A replay can improve the best star count for an assignment. It cannot earn those same stars twice.
 

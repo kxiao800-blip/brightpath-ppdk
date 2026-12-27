@@ -112,8 +112,12 @@ export async function confirmBinding(
   }
 
   // One-shot teacher verification: verify, never persist, never return.
-  if (!(await verifyStaff(input.teacherEmail, input.teacherPassword))) {
+  const staff = await verifyStaff(input.teacherEmail, input.teacherPassword);
+  if (!staff) {
     return { ok: false, status: 401, error: "Invalid teacher credentials" };
+  }
+  if (staff.role !== "ADMIN" && klass.teacherId !== staff.id) {
+    return { ok: false, status: 403, error: "Only this child's class teacher or an administrator can confirm." };
   }
 
   // T3.6: one ACTIVE binding per student — second instance is rejected.

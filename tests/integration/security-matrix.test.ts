@@ -23,6 +23,7 @@ import * as studentActivityDetailRoute from "@/app/api/student/activities/[assig
 import * as studentProgressRoute from "@/app/api/student/progress/route";
 import * as studentResultsRoute from "@/app/api/student/results/route";
 import { POST as confirmBindingRoute } from "@/app/api/binding/confirm/route";
+import { createTeacher } from "@/lib/services/teachers";
 
 /**
  * T9.4 security matrix (PRD §3 role matrix, §9.2 isolation):
@@ -266,9 +267,11 @@ beforeAll(async () => {
   });
   if (!activity) throw new Error("Seed data missing: run npm run db:seed first");
 
+  const teacher = await repo.user.findUniqueOrThrow({ where: { email: teacherAccount.email } });
   const klass = await repo.learningClass.create({
     data: {
       name: "Security Matrix Class",
+      teacherId: teacher.id,
       classCode: `SMX${Date.now().toString(36).slice(-3).toUpperCase()}`,
     },
   });
@@ -419,6 +422,28 @@ describe("binding confirmation never trusts the tablet alone", () => {
     expect(
       await repo.deviceBinding.count({ where: { studentId: studentBId, status: "ACTIVE" } }),
     ).toBe(0);
+  });
+
+  it("rejects another teacher without reserving the device or student", async () => {
+    const input = base();
+    const password = randomUUID();
+    const other = await createTeacher("admin", {
+      name: "Other teacher", email: `other-${randomUUID()}@example.test`, password,
+    });
+    if (!other.ok) throw new Error(other.error);
+    try {
+      const res = await confirmBindingRoute(
+        reqFor("/api/binding/confirm", "POST", {
+          ...input, teacherEmail: other.data.email, teacherPassword: password,
+        }),
+      );
+      expect(res.status).toBe(403);
+      expect(Object.keys(await res.json())).toEqual(["error"]);
+      expect(await repo.deviceBinding.count({ where: { studentId: studentBId } })).toBe(0);
+      expect(await repo.deviceBinding.count({ where: { tokenHash: sha256Hex(input.deviceToken) } })).toBe(0);
+    } finally {
+      await repo.user.deleteMany({ where: { id: other.data.id } });
+    }
   });
 
   it("returns student info only after a valid confirmation", async () => {
