@@ -17,14 +17,8 @@ import type {
 /**
  * Shared tap-to-answer behaviour for picture-choice engines (T6.2/T6.3).
  *
- * Every choice engine (pairing, listen-and-pick, counting) follows the same
- * rules from PRD F4:
- *   wrong #1 -> level 1 (highlight the prompt area)
- *   wrong #2 -> level 2 (the correct option blinks)
- *   wrong #3 -> level 3 (auto-demonstration, then the child taps to continue)
- * A question answered before level 3 counts as independent; a guided one
- * still advances so the child is never blocked — no penalties, only fewer
- * stars (1 participation, 2 at >=50%, 3 at >=80%).
+ * After one miss the child can still earn credit. The second miss reveals
+ * the answer. Tapping it advances without adding an independent answer.
  *
  * Engines differ only in how the prompt and options look, which each engine
  * supplies through `prompt()` / `option()`. The scheduler, registry and player
@@ -55,24 +49,18 @@ export interface ChoiceEngineSpec {
 interface ChoiceState {
   content: EngineContent;
   index: number;
-  attempt: number;
   hintLevel: EngineHintLevel;
   hintTargetId: string | null;
-  guided: boolean;
   correctCount: number;
-  resolved: boolean;
 }
 
 function initialState(content: EngineContent): ChoiceState {
   return {
     content,
     index: 0,
-    attempt: 0,
     hintLevel: 0,
     hintTargetId: null,
-    guided: false,
     correctCount: 0,
-    resolved: false,
   };
 }
 
@@ -134,7 +122,7 @@ export function createChoiceEngine(spec: ChoiceEngineSpec): EngineDefinition {
           total,
         },
         hintLevel: state.hintLevel,
-        hintedOptionId: state.hintLevel >= 2 ? state.hintTargetId : null,
+        hintedOptionId: state.hintTargetId,
         options: (question?.options ?? []).map((option) => {
           const base = defaultOption(option);
           return spec.option ? { ...base, ...spec.option(option) } : base;
@@ -147,7 +135,7 @@ export function createChoiceEngine(spec: ChoiceEngineSpec): EngineDefinition {
       const question = currentQuestion(state);
       const total = state.content.questions.length;
 
-      if (!question || state.resolved) {
+      if (!question) {
         return {
           session: state,
           feedback: {
@@ -177,13 +165,10 @@ export function createChoiceEngine(spec: ChoiceEngineSpec): EngineDefinition {
       }
 
       if (chosen.isCorrect) {
-        if (!state.guided) state.correctCount += 1;
+        if (state.hintLevel < 2) state.correctCount += 1;
         state.index += 1;
-        state.resolved = false;
-        state.attempt = 0;
         state.hintLevel = 0;
         state.hintTargetId = null;
-        state.guided = false;
         return {
           session: state,
           feedback: {
@@ -196,16 +181,8 @@ export function createChoiceEngine(spec: ChoiceEngineSpec): EngineDefinition {
         };
       }
 
-      state.attempt += 1;
-      const level = Math.min(state.attempt, 3) as EngineHintLevel;
-      state.hintLevel = Math.max(state.hintLevel, level) as EngineHintLevel;
-      if (state.hintLevel >= 2) state.hintTargetId = correctOption.id;
-      if (state.hintLevel === 3 && !state.guided) {
-        // Auto-demonstration reached: mark guided, then reset the counter so
-        // the child can answer independently (the revealed option stays).
-        state.guided = true;
-        state.attempt = 0;
-      }
+      state.hintLevel = state.hintLevel === 0 ? 1 : 2;
+      if (state.hintLevel === 2) state.hintTargetId = correctOption.id;
       return {
         session: state,
         feedback: {

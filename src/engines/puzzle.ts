@@ -22,11 +22,8 @@ import type {
  *   EASY   -> 2 x 2 (4 pieces)
  *   NORMAL -> 3 x 2 (6 pieces)
  *
- * Hint escalation follows the same no-penalty rules as the choice engines:
- *   wrong #1 -> level 1 (highlight the picture)
- *   wrong #2 -> level 2 (the correct slot and piece blink)
- *   wrong #3 -> level 3 (guided: the piece still counts as placed, but not
- *               as an independent piece, so it costs stars rather than blocks)
+ * Each piece has its own retry. After two misses its slot is revealed and
+ * placing the piece no longer earns independent credit.
  * Stars: 1 participation, 2 at >=50% independent pieces, 3 at >=80%.
  *
  * This engine was added without touching dispatcher.ts, registry.ts or
@@ -40,11 +37,9 @@ interface PuzzleState {
   rows: number;
   placed: (string | null)[];
   tray: string[];
-  attempt: number;
+  hintsByPiece: Record<string, EngineHintLevel>;
   hintLevel: EngineHintLevel;
   hintPieceId: string | null;
-  /** Pieces demonstrated at level 3; they are placed but earn no credit. */
-  guided: string[];
   correctCount: number;
   solvedPieces: number;
 }
@@ -100,7 +95,7 @@ function boardFor(state: PuzzleState, question: EngineQuestion | undefined): voi
   state.tray = question
     ? shuffleSlots(size, question.groupId).map((slot) => pieceId(question.groupId, slot))
     : [];
-  state.attempt = 0;
+  state.hintsByPiece = {};
   state.hintLevel = 0;
   state.hintPieceId = null;
 }
@@ -114,10 +109,9 @@ function initialState(content: EngineContent): PuzzleState {
     rows: grid.rows,
     placed: [],
     tray: [],
-    attempt: 0,
+    hintsByPiece: {},
     hintLevel: 0,
     hintPieceId: null,
-    guided: [],
     correctCount: 0,
     solvedPieces: 0,
   };
@@ -188,7 +182,7 @@ export const puzzle: EngineDefinition = {
       ...(session as PuzzleState),
       placed: [...(session as PuzzleState).placed],
       tray: [...(session as PuzzleState).tray],
-      guided: [...(session as PuzzleState).guided],
+      hintsByPiece: { ...(session as PuzzleState).hintsByPiece },
     };
     const question = state.content.questions[state.index];
     const size = state.cols * state.rows;
@@ -221,9 +215,8 @@ export const puzzle: EngineDefinition = {
       state.placed[slotIndex] = piece;
       state.tray = state.tray.filter((candidate) => candidate !== piece);
       state.solvedPieces += 1;
-      if (!state.guided.includes(piece)) state.correctCount += 1;
+      if (state.hintsByPiece[piece] !== 2) state.correctCount += 1;
 
-      state.attempt = 0;
       state.hintLevel = 0;
       state.hintPieceId = null;
 
@@ -244,16 +237,9 @@ export const puzzle: EngineDefinition = {
       };
     }
 
-    state.attempt += 1;
-    const level = Math.min(state.attempt, 3) as EngineHintLevel;
-    state.hintLevel = Math.max(state.hintLevel, level) as EngineHintLevel;
+    state.hintLevel = state.hintsByPiece[piece] ? 2 : 1;
+    state.hintsByPiece[piece] = state.hintLevel;
     state.hintPieceId = piece;
-    if (state.hintLevel === 3 && !state.guided.includes(piece)) {
-      // Guided placement: the piece may still be dropped, but it will not
-      // count as independent from here on.
-      state.guided.push(piece);
-      state.attempt = 0;
-    }
 
     return {
       session: state,

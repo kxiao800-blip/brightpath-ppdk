@@ -113,7 +113,7 @@ describe("content grouping + difficulty (T4.3)", () => {
 });
 
 describe("pairing engine hints (PRD F4, no penalties)", () => {
-  it("escalates hints 1 -> 2 -> 3 and resets after the demonstration", () => {
+  it("reveals the answer on the second miss and resets after completion", () => {
     const content = toEngineContent(payload());
     let runner = startEngine(content);
     const answer = correctId(content);
@@ -132,7 +132,7 @@ describe("pairing engine hints (PRD F4, no penalties)", () => {
     runner = second.runner;
 
     const third = runner.answer({ optionId: wrong });
-    expect(third.feedback.hintLevel).toBe(3);
+    expect(third.feedback.hintLevel).toBe(2);
     expect(third.feedback.hintedOptionId).toBe(answer);
     expect(third.runner.view().hintedOptionId).toBe(answer);
     runner = third.runner;
@@ -145,20 +145,19 @@ describe("pairing engine hints (PRD F4, no penalties)", () => {
     expect(finish.runner.view().hintLevel).toBe(0);
   });
 
-  it("counts answers after hints 1-2 as correct (no penalty)", () => {
+  it("counts a correct retry after one miss", () => {
     const content = toEngineContent(payload());
     let runner = startEngine(content);
-    runner = runner.answer({ optionId: wrongId(content) }).runner;
     runner = runner.answer({ optionId: wrongId(content) }).runner;
     const solved = runner.answer({ optionId: correctId(content) });
     expect(solved.feedback.outcome).toBe("correct");
     expect(solved.runner.summarize().correctCount).toBe(1);
   });
 
-  it("does not count a guided (level 3) answer as independent", () => {
+  it("does not count an answer after two misses as independent", () => {
     const content = toEngineContent(payload());
     let runner = startEngine(content);
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < 2; i++) {
       runner = runner.answer({ optionId: wrongId(content) }).runner;
     }
     const solved = runner.answer({ optionId: correctId(content) });
@@ -189,10 +188,7 @@ describe("pairing engine scoring (PRD F5)", () => {
       const optionId = useCorrect ? correctId(content, index) : wrongId(content, index);
       runner = runner.answer({ optionId }).runner;
       if (!useCorrect) {
-        // Guided questions need three wrong taps before the demonstration.
-        for (let attempt = 1; attempt < 3; attempt++) {
-          runner = runner.answer({ optionId: wrongId(content, index) }).runner;
-        }
+        runner = runner.answer({ optionId: wrongId(content, index) }).runner;
         runner = runner.answer({ optionId: correctId(content, index) }).runner;
       }
     }

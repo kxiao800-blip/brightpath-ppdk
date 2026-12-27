@@ -65,7 +65,7 @@ describe("Color Match engine", () => {
     expect(turn.feedback).toMatchObject({ hintLevel: 2, hintedOptionId: "0-red" });
     turn = turn.runner.answer({ optionId: "0-red" });
     runner = turn.runner.answer({ optionId: "1-blue" }).runner;
-    expect(runner.summarize()).toEqual({ correctCount: 2, totalItems: 2, stars: 3 });
+    expect(runner.summarize()).toEqual({ correctCount: 1, totalItems: 2, stars: 2 });
   });
 });
 

@@ -116,7 +116,7 @@ describe("puzzle play", () => {
     expect(runner.view().progress.index).toBe(2);
   });
 
-  it("escalates hints on wrong slots and demonstrates at level 3", () => {
+  it("reveals the slot after two misses and keeps it visible", () => {
     const content = toEngineContent(payload());
     const runner = startEngine(content);
     const piece = board(runner.view()).pieces[0];
@@ -133,7 +133,7 @@ describe("puzzle play", () => {
     expect(board(second.runner.view()).hintedPieceId).toBe(piece.id);
 
     const third = second.runner.answer({ optionId: piece.id, slotIndex: wrongSlot });
-    expect(third.feedback.hintLevel).toBe(3);
+    expect(third.feedback.hintLevel).toBe(2);
     expect(board(third.runner.view()).hintedSlot).toBe(piece.homeSlot);
   });
 
@@ -143,13 +143,27 @@ describe("puzzle play", () => {
     const piece = board(runner.view()).pieces[0];
     const wrongSlot = (piece.homeSlot + 1) % 4;
 
-    for (let attempt = 0; attempt < 3; attempt += 1) {
+    for (let attempt = 0; attempt < 2; attempt += 1) {
       runner = runner.answer({ optionId: piece.id, slotIndex: wrongSlot }).runner;
     }
 
     const placed = runner.answer({ optionId: piece.id, slotIndex: piece.homeSlot });
     expect(placed.feedback.outcome).toBe("correct");
     expect(placed.runner.summarize().correctCount).toBe(0);
+  });
+
+  it("tracks retries separately when switching pieces", () => {
+    let runner = startEngine(toEngineContent(payload()));
+    const [a, b, c] = board(runner.view()).pieces;
+    runner = runner.answer({ optionId: a.id, slotIndex: c.homeSlot }).runner;
+    runner = runner.answer({ optionId: b.id, slotIndex: c.homeSlot }).runner;
+    expect(runner.view().hintLevel).toBe(1);
+    runner = runner.answer({ optionId: b.id, slotIndex: b.homeSlot }).runner;
+    expect(runner.summarize().correctCount).toBe(1);
+    runner = runner.answer({ optionId: a.id, slotIndex: c.homeSlot }).runner;
+    expect(runner.view().hintLevel).toBe(2);
+    runner = runner.answer({ optionId: a.id, slotIndex: a.homeSlot }).runner;
+    expect(runner.summarize().correctCount).toBe(1);
   });
 
   it("moves to the next picture and finishes after both are rebuilt", () => {

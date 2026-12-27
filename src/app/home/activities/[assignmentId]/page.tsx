@@ -458,9 +458,7 @@ export default function ActivityPlayerPage() {
                 ? task.text
                 : hintLevel === 1
                   ? task.hint
-                  : hintLevel === 2
-                    ? "Look for the glowing one"
-                    : "Let’s do this one together"}
+                  : "Let’s do this one together"}
           </p>
 
           {view.kind === "puzzle-board" && view.puzzle ? (
@@ -646,7 +644,7 @@ export default function ActivityPlayerPage() {
                         </span>
                       )}
 
-                      {hinted && hintLevel === 3 && (
+                      {hinted && (
                         <Hand className="bp-hand pointer-events-none absolute -bottom-6 right-2 h-20 w-20" />
                       )}
                     </div>

@@ -20,6 +20,8 @@ BrightPath is an offline-capable learning app for children at PPDK USM. This is 
 
 Administrators sign in through the same staff page. Only an administrator can manage accounts at [Teacher accounts](http://127.0.0.1:3000/teacher/teachers).
 
+A child can retry once for full credit. A second miss reveals the answer. The child still taps the answer to continue, but it no longer counts as independently correct. Each puzzle piece has its own retry.
+
 ## Learning library
 
 The [38 preset packs](docs/evidence/learning-library.md) contain **232 question groups**. Teachers choose what each child sees. The five activities are picture pairing, listen and pick, counting, jigsaw puzzles and colour matching. Children get spoken English prompts where the device supports them, hints and stars.

@@ -14,13 +14,12 @@
  * Hint escalation (PRD F4, no penalties):
  *   level 0 = none
  *   level 1 = gentle highlight of the prompt area
- *   level 2 = the correct option blinks (hintedOptionId is exposed)
- *   level 3 = automatic demonstration; the question is marked "guided" and the
- *             child still taps the answer to continue
+ *   level 2 = reveal the answer after two misses. Completing the item
+ *             advances progress without independent credit.
  * Stars: 1 = participation, 2 = >=50% independent, 3 = >=80% independent.
  */
 
-export type EngineHintLevel = 0 | 1 | 2 | 3;
+export type EngineHintLevel = 0 | 1 | 2;
 
 export type EngineDifficulty = "EASY" | "NORMAL";
 
