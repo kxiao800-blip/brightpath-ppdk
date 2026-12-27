@@ -1,7 +1,7 @@
 "use client";
 
 import type { TeacherAccount } from "@/lib/services/teachers";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useId, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   clearStaffSession,
@@ -11,6 +11,85 @@ import {
 import { Icon } from "@/app/components/icons";
 import PhotoPicker from "@/app/components/photo-picker";
 import StaffLoading from "@/app/components/staff-loading";
+
+function PasswordField({ label, value, onChange, error }: {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  error?: string;
+}) {
+  const id = useId();
+  const [visible, setVisible] = useState(false);
+  return (
+    <div className="min-w-0">
+      <label htmlFor={id} className="bp-label">{label}</label>
+      <div className="relative">
+        <input
+          id={id}
+          type={visible ? "text" : "password"}
+          value={value}
+          onChange={(event) => onChange(event.target.value)}
+          autoComplete="new-password"
+          autoCapitalize="none"
+          spellCheck={false}
+          required
+          minLength={8}
+          aria-invalid={!!error}
+          aria-describedby={error ? id + "-error" : undefined}
+          className="bp-field"
+          style={{ paddingRight: "4.5rem", borderColor: error ? "#b8332b" : undefined }}
+        />
+        <button
+          type="button"
+          aria-label={`${visible ? "Hide" : "Show"} ${label.toLowerCase()}`}
+          onClick={() => setVisible(!visible)}
+          className="absolute inset-y-0 right-0 rounded-xl px-3 text-sm font-bold text-lake"
+        >
+          {visible ? "Hide" : "Show"}
+        </button>
+      </div>
+      <p id={id + "-error"} aria-live="polite" className="mt-1 text-sm font-medium text-red-800">{error}</p>
+    </div>
+  );
+}
+
+function ResetPasswordForm({ busy, onCancel, onSave }: {
+  busy: boolean;
+  onCancel: () => void;
+  onSave: (password: string) => void;
+}) {
+  const [password, setPassword] = useState("");
+  const [confirmation, setConfirmation] = useState("");
+  const matches = password === confirmation;
+  const valid = password.length >= 8 && matches;
+
+  return (
+    <form
+      className="mt-4 rounded-2xl bg-mist p-4"
+      aria-label="Reset password"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (valid && !busy) onSave(password);
+      }}
+    >
+      <fieldset disabled={busy}>
+        <legend className="mb-3 text-sm text-soft">Use at least 8 characters.</legend>
+        <div className="grid gap-3 md:grid-cols-2">
+          <PasswordField label="New password" value={password} onChange={setPassword}
+            error={password && password.length < 8 ? "Enter at least 8 characters." : undefined} />
+          <PasswordField label="Confirm new password" value={confirmation} onChange={setConfirmation}
+            error={confirmation && !matches ? "Passwords do not match." : undefined} />
+        </div>
+        <div className="mt-3 flex flex-wrap justify-end gap-2">
+          <button type="button" className="bp-btn" onClick={onCancel}>Cancel</button>
+          <button type="submit" className="bp-btn bp-btn-primary" disabled={!valid || busy}>
+            {busy ? "Saving..." : "Save new password"}
+          </button>
+        </div>
+      </fieldset>
+    </form>
+  );
+}
 
 /**
  * Teacher account management (T2.4, PRD F11) — admin only page. Staff can
@@ -35,7 +114,6 @@ export default function TeachersPage() {
   const [busy, setBusy] = useState(false);
 
   const [resetId, setResetId] = useState<string | null>(null);
-  const [resetPasswordValue, setResetPasswordValue] = useState("");
   const [photoId, setPhotoId] = useState<string | null>(null);
   const [editId, setEditId] = useState<string | null>(null);
   const [editName, setEditName] = useState("");
@@ -157,11 +235,10 @@ export default function TeachersPage() {
     }
   }
 
-  async function resetPassword(account: TeacherAccount) {
-    if (!resetPasswordValue || !await updateAccount(account, { newPassword: resetPasswordValue })) return;
+  async function resetPassword(account: TeacherAccount, newPassword: string) {
+    if (!await updateAccount(account, { newPassword })) return;
     setNotice(`Password reset for ${account.name}. The old password no longer works.`);
     setResetId(null);
-    setResetPasswordValue("");
   }
 
   async function savePhoto(account: TeacherAccount, photoUrl: string | null) {
@@ -378,9 +455,12 @@ export default function TeachersPage() {
                   </button>
                   <button
                     type="button"
+                    disabled={busy}
+                    aria-expanded={resetId === account.id}
                     onClick={() => {
                       setResetId(resetId === account.id ? null : account.id);
-                      setResetPasswordValue("");
+                      setNotice(null);
+                      setError(null);
                       setPhotoId(null);
                       setEditId(null);
                     }}
@@ -442,25 +522,11 @@ export default function TeachersPage() {
                 </div>
               )}
               {resetId === account.id && (
-                <div className="mt-4 flex flex-col gap-2 sm:flex-row">
-                  <input
-                    type="password"
-                    value={resetPasswordValue}
-                    onChange={(e) => setResetPasswordValue(e.target.value)}
-                    placeholder="New password (min 8 characters)"
-                    aria-label="New password"
-                    autoComplete="new-password"
-                    className="bp-field flex-1"
-                  />
-                  <button
-                    type="button"
-                    disabled={busy || resetPasswordValue.length < 8}
-                    onClick={() => resetPassword(account)}
-                    className="bp-btn bp-btn-primary"
-                  >
-                    Save new password
-                  </button>
-                </div>
+                <ResetPasswordForm
+                  busy={busy}
+                  onCancel={() => { setResetId(null); setError(null); }}
+                  onSave={(password) => void resetPassword(account, password)}
+                />
               )}
             </li>
           ))}
