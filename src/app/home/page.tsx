@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { useStudentProgress } from "./use-student-progress";
 import AvatarPhoto from "../components/avatar-photo";
@@ -19,6 +20,10 @@ export default function HomePage() {
   const router = useRouter();
   const { session, progress } = useStudentProgress();
   const totalStars = progress?.totalStars ?? null;
+  useEffect(() => {
+    router.prefetch("/home/activities");
+    router.prefetch("/home/progress");
+  }, [router]);
 
   if (!session) return <PageLoading />;
 

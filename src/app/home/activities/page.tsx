@@ -5,29 +5,14 @@ import { useRouter } from "next/navigation";
 import type { StudentActivitySummary } from "@/engines/content";
 import type { LearningCategory } from "@/lib/entities";
 import { LEARNING_CATEGORIES } from "@/lib/learning-category";
-import { getCachedActivities } from "@/lib/offline/cache";
-import { localBestIncludingPending } from "@/lib/offline/queue";
-import { loadListedActivity, prefetchActivitiesForOffline, previousActivityList } from "@/lib/offline/sync";
-import {
-  clearStoredSession,
-  getStoredSession,
-  studentFetch,
-  type StudentSession,
-} from "@/lib/session/student-session";
+import { loadListedActivity } from "@/lib/offline/sync";
+import { getStoredSession } from "@/lib/session/student-session";
+import { useStudentProgress } from "../use-student-progress";
 import ActivityPicture from "../../components/activity-picture";
 import { areaOf, CATEGORY_STYLE } from "../../components/category";
 import { Icon, PlayIcon, StarRow } from "../../components/icons";
 import MorphButton from "../../components/morph-button";
 import StudentHeader, { OfflineNotice, PageLoading } from "../../components/student-header";
-
-/** Stars on this tablet count even before they reach the school server. */
-async function withLocalStars(list: StudentActivitySummary[]): Promise<StudentActivitySummary[]> {
-  const bests = await localBestIncludingPending();
-  return list.map((item) => ({
-    ...item,
-    bestStars: Math.max(item.bestStars, bests[item.assignmentId] ?? 0),
-  }));
-}
 
 /**
  * My activities (T4.3 queue, F3 card list). One suggested activity on top, so
@@ -36,67 +21,8 @@ async function withLocalStars(list: StudentActivitySummary[]): Promise<StudentAc
  */
 export default function ActivitiesPage() {
   const router = useRouter();
-  const [session, setSession] = useState<StudentSession | null>(null);
-  const [activities, setActivities] = useState<StudentActivitySummary[] | null>(null);
-  const [error, setError] = useState(false);
+  const { session, activities, error, offlineUsed } = useStudentProgress();
   const [selected, setSelected] = useState<LearningCategory | null>(null);
-  const [offlineUsed, setOfflineUsed] = useState(false);
-
-  useEffect(() => {
-    const stored = getStoredSession();
-    if (!stored) {
-      router.replace("/");
-      return;
-    }
-    setSession(stored);
-
-    let cancelled = false;
-    const previous = stored.token && previousActivityList(stored.token);
-    if (previous) {
-      setActivities(previous);
-      void withLocalStars(previous).then((shown) => {
-        if (!cancelled) setActivities((current) => current === previous ? shown : current);
-      }).catch(() => undefined);
-    }
-    void (async () => {
-      if (stored.token) {
-        try {
-          const res = await studentFetch("/api/student/activities");
-          if (cancelled) return;
-          if (res.status === 401 || res.status === 403) {
-            clearStoredSession();
-            router.replace("/");
-            return;
-          }
-          if (res.ok) {
-            const data = (await res.json()) as StudentActivitySummary[];
-            const shown = await withLocalStars(data);
-            if (cancelled) return;
-            setActivities(shown);
-            // Download content + pictures so the next start works offline (T7.5).
-            const token = getStoredSession()?.token;
-            if (token) void prefetchActivitiesForOffline(data, token).catch(() => undefined);
-            return;
-          }
-        } catch {
-          // Offline: use the saved copy below.
-        }
-      }
-
-      const cached = await withLocalStars(previous || await getCachedActivities());
-      if (cancelled) return;
-      if (cached.length > 0) {
-        setActivities(cached);
-        setOfflineUsed(true);
-      } else {
-        setError(true);
-      }
-    })();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [router]);
 
   // Something new first, otherwise the one with the most stars still to win.
   const areas = (Object.keys(LEARNING_CATEGORIES) as LearningCategory[]).filter((area) =>

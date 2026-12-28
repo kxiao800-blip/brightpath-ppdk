@@ -263,6 +263,23 @@ describe("offline star total (T5.3)", () => {
 });
 
 describe("offline course updates", () => {
+  it("downloads the suggested activity first without reordering the student's list", async () => {
+    const list = [3, 2, 0].map((bestStars, index) => ({
+      ...sampleSummary(), assignmentId: "pack-" + index, bestStars,
+    }));
+    const request = vi.fn(async (url: string) =>
+      Response.json({ ...sampleContent(2), assignmentId: url.split("/").pop() }),
+    );
+    vi.stubGlobal("fetch", request);
+    try {
+      await prefetchActivitiesForOffline(list, "student");
+      expect(request.mock.calls[0][0]).toBe("/api/student/activities/pack-2");
+      expect((await getCachedActivities()).map((item) => item.bestStars)).toEqual([3, 2, 0]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("shares downloads with the player only for a fresh list in the same session", async () => {
     const summary = sampleSummary();
     const content = sampleContent(summary.revision);

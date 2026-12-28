@@ -292,13 +292,17 @@ export async function prefetchActivitiesForOffline(
   await cacheActivities(list);
 
   const assetUrls = new Set<string>();
-  for (const summary of list) {
+  // Fetch two packs at a time, prioritising the same low-star activity as Play.
+  const ordered = [...list].sort((a, b) => a.bestStars - b.bestStars);
+  for (let i = 0; i < ordered.length; i += 2) {
     try {
       if (latestList.list !== list) break;
-      const content = await downloadActivity(summary, token);
-      if (!content) continue;
-      // The service worker may have been updated since the course was saved.
-      for (const url of contentAssetUrls(content)) assetUrls.add(url);
+      const batch = ordered.slice(i, i + 2);
+      const contents = await Promise.all(batch.map((item) => downloadActivity(item, token)));
+      for (const content of contents) {
+        if (!content) continue;
+        for (const url of contentAssetUrls(content)) assetUrls.add(url);
+      }
     } catch {
       // Offline mid-download: keep what we already cached.
       break;
