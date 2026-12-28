@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type CSSProperties } from "react";
+import { useEffect, useLayoutEffect, useState, type CSSProperties } from "react";
 import { useRouter } from "next/navigation";
 import type { StudentActivitySummary } from "@/engines/content";
 import type { LearningCategory } from "@/lib/entities";
@@ -14,6 +14,9 @@ import { Icon, PlayIcon, StarRow } from "../../components/icons";
 import MorphButton from "../../components/morph-button";
 import StudentHeader, { OfflineNotice, PageLoading } from "../../components/student-header";
 
+// Keep the list position only for a trip from this tab's library into a game.
+let returnView: { expiresAt: number; area: LearningCategory | null; top: number } | null = null;
+
 /**
  * My activities (T4.3 queue, F3 card list). One suggested activity on top, so
  * a child never has to choose from a wall of cards; everything else follows,
@@ -22,12 +25,26 @@ import StudentHeader, { OfflineNotice, PageLoading } from "../../components/stud
 export default function ActivitiesPage() {
   const router = useRouter();
   const { session, activities, error, offlineUsed } = useStudentProgress();
-  const [selected, setSelected] = useState<LearningCategory | null>(null);
+  const [saved] = useState(() =>
+    returnView && returnView.expiresAt === getStoredSession()?.expiresAt ? returnView : null,
+  );
+  const [filter, setSelected] = useState<LearningCategory | null>(saved?.area ?? null);
+  const ready = activities !== null;
+  useLayoutEffect(() => {
+    if (!ready || !saved) return;
+    returnView = null;
+    const restore = () => window.scrollTo({ top: saved.top, behavior: "instant" });
+    restore();
+    // The router can reset scroll after the list's layout effect on browser Back.
+    const frame = requestAnimationFrame(restore);
+    return () => cancelAnimationFrame(frame);
+  }, [ready, saved]);
 
   // Something new first, otherwise the one with the most stars still to win.
   const areas = (Object.keys(LEARNING_CATEGORIES) as LearningCategory[]).filter((area) =>
     activities?.some((item) => areaOf(item) === area),
   );
+  const selected = filter && areas.includes(filter) ? filter : null;
   const items = (activities ?? []).filter((item) => !selected || areaOf(item) === selected);
   const next = items.length
     ? items.reduce((best, item) => (item.bestStars < best.bestStars ? item : best))
@@ -40,13 +57,14 @@ export default function ActivitiesPage() {
   if (!session) return <PageLoading />;
 
   const open = (item: StudentActivitySummary) => {
+    returnView = { expiresAt: session.expiresAt, area: selected, top: window.scrollY };
     const token = getStoredSession()?.token;
     if (token) void loadListedActivity(item.assignmentId, token);
     router.push(`/home/activities/${item.assignmentId}`);
   };
 
   return (
-    <main className="bp-page bp-library px-4 py-5 sm:px-8 sm:py-7">
+    <main data-restored={saved ? "true" : undefined} className="bp-page bp-library px-4 py-5 sm:px-8 sm:py-7">
       <div className="mx-auto flex w-full max-w-5xl flex-col gap-8">
         <StudentHeader
           title="My activities"

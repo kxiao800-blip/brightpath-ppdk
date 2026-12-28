@@ -468,6 +468,7 @@ select:not(:disabled) {
   animation: bp-arrive .32s cubic-bezier(.12,.76,.3,1) both;
 }
 .bp-tile { animation-delay: calc(min(var(--i, 0), 5) * 35ms); }
+.bp-library[data-restored] :is(.bp-tile, .bp-feature) { animation: none; }
 .bp-home-choices > :last-child { animation-delay: 65ms; }
 .bp-instruction { box-shadow: 0 2px 4px #165e720c; }
 .bp-prompt {
