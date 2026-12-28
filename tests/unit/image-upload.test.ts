@@ -9,6 +9,8 @@ import { isContentImageUrl } from "@/lib/gallery";
 import { MAX_IMAGE_BYTES } from "@/lib/image-upload";
 import { contentAssetUrls } from "@/lib/offline/cache";
 
+const blob = vi.hoisted(() => ({ put: vi.fn(), head: vi.fn() }));
+vi.mock("@vercel/blob", () => blob);
 vi.mock("node:fs/promises", async (original) => {
   const fs = await original<typeof import("node:fs/promises")>();
   return { ...fs, writeFile: vi.fn(fs.writeFile) };
@@ -21,7 +23,7 @@ const png = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 0]);
 beforeEach(() => {
   vi.stubEnv("JWT_SECRET", "test-only-upload-secret-with-enough-entropy");
 });
-afterEach(() => { vi.unstubAllEnvs(); vi.clearAllMocks(); });
+afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); vi.clearAllMocks(); });
 
 async function request(file?: File, role: "teacher" | "admin" | "student" = "teacher") {
   const token = role === "student"
@@ -35,6 +37,20 @@ async function request(file?: File, role: "teacher" | "admin" | "student" = "tea
 }
 
 describe("authenticated picture uploads", () => {
+  it("uses persistent storage on Vercel and keeps same-origin media URLs", async () => {
+    vi.stubEnv("VERCEL", "1");
+    const result = await POST(await request(new File([png], "test.png", { type: "image/png" })));
+    expect(result.status).toBe(201);
+    const { url } = await result.json();
+    expect(isContentImageUrl(url)).toBe(true);
+    const name = url.slice("/media/".length);
+    expect(blob.put).toHaveBeenCalledWith("teacher-images/" + name, expect.anything(), expect.objectContaining({ addRandomSuffix: false }));
+    expect(writeFile).not.toHaveBeenCalled();
+    blob.head.mockResolvedValueOnce({ size: png.length, url: "https://example.test/sample.png" });
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(png)));
+    const image = await GET(new Request("https://example.test" + url), { params: Promise.resolve({ filename: name }) });
+    expect(new Uint8Array(await image.arrayBuffer())).toEqual(png);
+  });
   it.each(["teacher", "admin"] as const)("serves a %s upload from local storage for offline use", async (role) => {
     const response = await POST(await request(new File([png], "private-name.png", { type: "image/png" }), role));
     expect(response.status).toBe(201);

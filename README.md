@@ -2,6 +2,12 @@
 
 BrightPath is an offline-capable learning app for children at PPDK USM. This is the CKS221/CSE341 Group 6 implementation for Assignment 1's design.
 
+## Online demo
+
+[Student tablet](https://brightpath-ppdk.vercel.app/) · [Staff login](https://brightpath-ppdk.vercel.app/teacher/login) · [Administrator accounts](https://brightpath-ppdk.vercel.app/teacher/teachers)
+
+The hosted version uses a shared Oracle FreeSQL schema and Vercel Blob. Use fictional data and teaching illustrations only. Share demonstration credentials privately. The steps below create a separate local demo.
+
 ## Download and run on Windows
 
 1. Install [Node.js](https://nodejs.org/) 22.12+ and [Oracle Database Free](https://www.oracle.com/database/free/) with SQL*Plus. Keep the local Oracle installation password handy.

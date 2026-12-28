@@ -25,7 +25,7 @@ function getPool(): Promise<oracledb.Pool> {
       password: required("ORACLE_PASSWORD"),
       connectString: required("ORACLE_CONNECT_STRING"),
       poolMin: 0,
-      poolMax: 4,
+      poolMax: process.env.VERCEL === "1" ? 2 : 4,
       poolIncrement: 1,
       poolTimeout: 60,
     });

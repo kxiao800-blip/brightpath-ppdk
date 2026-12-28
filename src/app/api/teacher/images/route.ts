@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
+import { put } from "@vercel/blob";
 import { authenticate, forbidden, staffRole, unauthorized } from "@/lib/rbac";
 import { IMAGE_TYPES, matchesImageType, MAX_IMAGE_BYTES } from "@/lib/image-upload";
 
@@ -38,8 +39,14 @@ export async function POST(req: Request): Promise<Response> {
   // Random immutable names avoid overwrites and keep original filenames private.
   const filename = `${randomUUID()}.${extension}`;
   try {
-    await mkdir("local-uploads", { recursive: true });
-    await writeFile(`local-uploads/${filename}`, bytes, { flag: "wx" });
+    if (process.env.VERCEL === "1") {
+      await put(`teacher-images/${filename}`, Buffer.from(bytes), {
+        access: "public", contentType: file.type, addRandomSuffix: false,
+      });
+    } else {
+      await mkdir("local-uploads", { recursive: true });
+      await writeFile(`local-uploads/${filename}`, bytes, { flag: "wx" });
+    }
     // Same-origin URLs work with the existing offline course cache.
     return Response.json({ url: `/media/${filename}` }, { status: 201 });
   } catch {

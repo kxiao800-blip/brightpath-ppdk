@@ -1,5 +1,11 @@
 import type { NextConfig } from "next";
 
+if (process.env.VERCEL_ENV === "production") {
+  for (const key of ["ORACLE_USER", "ORACLE_PASSWORD", "ORACLE_CONNECT_STRING", "JWT_SECRET", "BLOB_READ_WRITE_TOKEN"]) {
+    if (!process.env[key]) throw new Error(`Missing production setting: ${key}`);
+  }
+}
+
 const nextConfig: NextConfig = {
   // The Oracle driver loads its own files at run time; keep it out of the bundle.
   serverExternalPackages: ["oracledb"],

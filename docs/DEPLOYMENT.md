@@ -1,4 +1,14 @@
-# Local deployment on Windows
+# BrightPath deployment
+
+## Hosted demo
+
+The [public application](https://brightpath-ppdk.vercel.app/) runs on Vercel and connects to Oracle FreeSQL using the same Oracle repositories as the local build. Keep `ORACLE_USER`, `ORACLE_PASSWORD`, `ORACLE_CONNECT_STRING`, `JWT_SECRET` and `BLOB_READ_WRITE_TOKEN` in the project's production environment. Enter the database password literally in the hosting settings. Never put credentials in Git.
+
+The hosted schema is already populated. Do not run the demo seed or integration tests against it. Use an isolated local schema for testing. Uploaded files go to a public Blob store, so use only non-sensitive teaching assets. All users of the hosted site share the same records.
+
+Git pushes skip automatic builds. For manual releases, use a clean checkout linked to `xk9/brightpath-ppdk`. Run `vercel deploy --prod --skip-domain`, check login, class access, the lesson catalog and uploads on the candidate URL, then run `vercel promote <candidate-url>`. Retain the previous deployment for rollback.
+
+## Local deployment on Windows
 
 BrightPath runs on one computer with Oracle Database Free. The app listens on 127.0.0.1. No cloud account or public deployment is required.
 
@@ -52,4 +62,4 @@ Oracle stores classes, activities and results. Keep `.env` private. Back up the 
 
 Open an assigned activity while connected to the local application before testing offline behaviour. Use the browser's offline mode to simulate losing access to the server. Restore connectivity and verify the result in the teacher report. Disconnecting the computer from the internet alone leaves localhost reachable.
 
-Each installation has its own Oracle schema and uploads. The repository skips automatic hosting builds so a push cannot replace the earlier public demonstration with the local application. That earlier release is documented only as [historical deployment evidence](evidence/T1.6-deployment-and-T10.2-uploads.md).
+Separate local installations do not synchronise with the website. If a local instance is explicitly pointed at FreeSQL it shares database records, but its uploaded files still stay on that computer. Use the public site for shared demonstrations.
