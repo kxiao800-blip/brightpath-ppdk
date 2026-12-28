@@ -17,7 +17,7 @@ import { PuzzleBoard } from "./puzzle-board";
 import { playCheer, playCorrect, playWrong, unlockAudio } from "@/lib/feedback-audio";
 import { cacheActivityContent, getCachedActivityContent } from "@/lib/offline/cache";
 import { queueResult, raiseLocalBest, syncStateOf, type SyncState } from "@/lib/offline/queue";
-import { syncNow, syncPendingResults, uploadResult } from "@/lib/offline/sync";
+import { loadListedActivity, syncNow, syncPendingResults, uploadResult } from "@/lib/offline/sync";
 import {
   buildSpeechPlan,
   playPrerecorded,
@@ -116,9 +116,10 @@ export default function ActivityPlayerPage() {
 
     let cancelled = false;
     void (async () => {
-      let payload: StudentActivityContent | null = null;
+      let payload = session.token ? await loadListedActivity(assignmentId, session.token) : null;
+      if (cancelled) return;
 
-      if (session.token) {
+      if (session.token && !payload) {
         try {
           const res = await studentFetch(`/api/student/activities/${assignmentId}`);
           if (res.status === 401 || res.status === 403) {
@@ -129,7 +130,7 @@ export default function ActivityPlayerPage() {
           if (res.ok) {
             payload = (await res.json()) as StudentActivityContent;
             // Cache with the revision the child actually answered (T7.5).
-            await cacheActivityContent(payload);
+            void cacheActivityContent(payload).catch(() => undefined);
           } else if (!cancelled) {
             setStatus("error");
             setMessage("We could not load this activity. Please ask your teacher.");

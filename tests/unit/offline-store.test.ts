@@ -15,7 +15,7 @@ import {
   mergeOfflineProgress,
   type StudentProgressView,
 } from "@/lib/offline/cache";
-import { prefetchActivitiesForOffline } from "@/lib/offline/sync";
+import { loadListedActivity, prefetchActivitiesForOffline } from "@/lib/offline/sync";
 import { closeOfflineDb } from "@/lib/offline/db";
 import {
   getLocalBests,
@@ -263,6 +263,28 @@ describe("offline star total (T5.3)", () => {
 });
 
 describe("offline course updates", () => {
+  it("shares downloads with the player only for a fresh list in the same session", async () => {
+    const summary = sampleSummary();
+    const content = sampleContent(summary.revision);
+    const request = vi.fn(async () => Response.json(content));
+    vi.stubGlobal("fetch", request);
+    const now = Date.now();
+    try {
+      const background = prefetchActivitiesForOffline([summary], "student");
+      expect(await loadListedActivity(summary.assignmentId, "student")).toEqual(content);
+      await background;
+      expect(await loadListedActivity(summary.assignmentId, "student")).toEqual(content);
+      expect(await loadListedActivity(summary.assignmentId, "different")).toBeNull();
+      expect(await loadListedActivity("unlisted", "student")).toBeNull();
+      vi.spyOn(Date, "now").mockReturnValue(now + 61_000);
+      expect(await loadListedActivity(summary.assignmentId, "student")).toBeNull();
+      expect(request).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.restoreAllMocks();
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("reuses a course until its revision or assigned difficulty changes", async () => {
     const summary = sampleSummary();
     const fetchMock = vi.fn().mockImplementation(async () =>

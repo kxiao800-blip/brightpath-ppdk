@@ -242,6 +242,38 @@ async function refreshProgressSnapshot(token: string): Promise<void> {
   }
 }
 
+// Only a recent authenticated list can vouch for the saved version and difficulty.
+let latestList: { token: string; list: StudentActivitySummary[]; expires: number } | undefined;
+const downloads = new Map<string, Promise<StudentActivityContent | null>>();
+
+function downloadActivity(summary: StudentActivitySummary, token: string) {
+  const key = JSON.stringify([token, summary.assignmentId, summary.activityId, summary.revision, summary.difficulty]);
+  const pending = downloads.get(key);
+  if (pending) return pending;
+  const request = (async () => {
+    const saved = await getCachedActivityContent(summary.assignmentId);
+    if (saved && saved.activityId === summary.activityId && saved.revision === summary.revision &&
+        saved.difficulty === summary.difficulty) return saved;
+
+    const res = await fetch(`/api/student/activities/${summary.assignmentId}`, {
+      headers: { authorization: `Bearer ${token}` },
+    });
+    if (!res.ok) return null;
+    const content = (await res.json()) as StudentActivityContent;
+    await cacheActivityContent(content);
+    return content;
+  })().finally(() => downloads.delete(key));
+  downloads.set(key, request);
+  return request;
+}
+
+export async function loadListedActivity(assignmentId: string, token: string) {
+  if (!latestList || latestList.token !== token || Date.now() >= latestList.expires) return null;
+  const summary = latestList.list.find((item) => item.assignmentId === assignmentId);
+  if (!summary) return null;
+  return downloadActivity(summary, token).catch(() => null);
+}
+
 /**
  * Downloads every assigned course plus its pictures/audio (T7.5). Runs after
  * an online list load, so the child can start offline next time.
@@ -250,25 +282,15 @@ export async function prefetchActivitiesForOffline(
   list: StudentActivitySummary[],
   token: string,
 ): Promise<void> {
+  latestList = { token, list, expires: Date.now() + 60_000 };
   await cacheActivities(list);
 
   const assetUrls = new Set<string>();
   for (const summary of list) {
     try {
-      let content = await getCachedActivityContent(summary.assignmentId);
-      if (
-        !content ||
-        content.activityId !== summary.activityId ||
-        content.revision !== summary.revision ||
-        content.difficulty !== summary.difficulty
-      ) {
-        const res = await fetch(`/api/student/activities/${summary.assignmentId}`, {
-          headers: { authorization: `Bearer ${token}` },
-        });
-        if (!res.ok) continue;
-        content = (await res.json()) as StudentActivityContent;
-        await cacheActivityContent(content);
-      }
+      if (latestList.list !== list) break;
+      const content = await downloadActivity(summary, token);
+      if (!content) continue;
       // The service worker may have been updated since the course was saved.
       for (const url of contentAssetUrls(content)) assetUrls.add(url);
     } catch {

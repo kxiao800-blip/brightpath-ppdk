@@ -7,7 +7,7 @@ import type { LearningCategory } from "@/lib/entities";
 import { LEARNING_CATEGORIES } from "@/lib/learning-category";
 import { getCachedActivities } from "@/lib/offline/cache";
 import { localBestIncludingPending } from "@/lib/offline/queue";
-import { prefetchActivitiesForOffline } from "@/lib/offline/sync";
+import { loadListedActivity, prefetchActivitiesForOffline } from "@/lib/offline/sync";
 import {
   clearStoredSession,
   getStoredSession,
@@ -55,6 +55,7 @@ export default function ActivitiesPage() {
       if (stored.token) {
         try {
           const res = await studentFetch("/api/student/activities");
+          if (cancelled) return;
           if (res.status === 401 || res.status === 403) {
             clearStoredSession();
             router.replace("/");
@@ -90,8 +91,6 @@ export default function ActivitiesPage() {
     };
   }, [router]);
 
-  if (!session) return <PageLoading />;
-
   // Something new first, otherwise the one with the most stars still to win.
   const areas = (Object.keys(LEARNING_CATEGORIES) as LearningCategory[]).filter((area) =>
     activities?.some((item) => areaOf(item) === area),
@@ -101,8 +100,17 @@ export default function ActivitiesPage() {
     ? items.reduce((best, item) => (item.bestStars < best.bestStars ? item : best))
     : null;
   const remaining = items.filter((item) => item !== next);
-  const open = (item: StudentActivitySummary) =>
+  useEffect(() => {
+    if (next) router.prefetch(`/home/activities/${next.assignmentId}`);
+  }, [next, router]);
+
+  if (!session) return <PageLoading />;
+
+  const open = (item: StudentActivitySummary) => {
+    const token = getStoredSession()?.token;
+    if (token) void loadListedActivity(item.assignmentId, token);
     router.push(`/home/activities/${item.assignmentId}`);
+  };
 
   return (
     <main className="bp-page bp-library px-4 py-5 sm:px-8 sm:py-7">
@@ -195,6 +203,8 @@ export default function ActivitiesPage() {
               <button
                 key={item.assignmentId}
                 type="button"
+                onPointerEnter={() => router.prefetch(`/home/activities/${item.assignmentId}`)}
+                onFocus={() => router.prefetch(`/home/activities/${item.assignmentId}`)}
                 onClick={() => open(item)}
                 aria-label={`Play ${item.titleEn}. ${item.bestStars} of 3 stars`}
                 style={{ "--i": index } as CSSProperties}
