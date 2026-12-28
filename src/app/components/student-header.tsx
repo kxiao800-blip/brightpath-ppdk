@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import AvatarPhoto from "./avatar-photo";
 import { Icon } from "./icons";
@@ -8,6 +8,9 @@ import { Icon } from "./icons";
 /** Round back button: same place, same shape, on every child page. */
 export function BackButton({ href }: { href: string }) {
   const router = useRouter();
+  useEffect(() => {
+    router.prefetch(href);
+  }, [href, router]);
   return (
     <button
       type="button"

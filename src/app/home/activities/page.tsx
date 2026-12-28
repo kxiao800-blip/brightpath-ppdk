@@ -7,7 +7,7 @@ import type { LearningCategory } from "@/lib/entities";
 import { LEARNING_CATEGORIES } from "@/lib/learning-category";
 import { getCachedActivities } from "@/lib/offline/cache";
 import { localBestIncludingPending } from "@/lib/offline/queue";
-import { loadListedActivity, prefetchActivitiesForOffline } from "@/lib/offline/sync";
+import { loadListedActivity, prefetchActivitiesForOffline, previousActivityList } from "@/lib/offline/sync";
 import {
   clearStoredSession,
   getStoredSession,
@@ -51,6 +51,13 @@ export default function ActivitiesPage() {
     setSession(stored);
 
     let cancelled = false;
+    const previous = stored.token && previousActivityList(stored.token);
+    if (previous) {
+      setActivities(previous);
+      void withLocalStars(previous).then((shown) => {
+        if (!cancelled) setActivities((current) => current === previous ? shown : current);
+      }).catch(() => undefined);
+    }
     void (async () => {
       if (stored.token) {
         try {
@@ -76,7 +83,7 @@ export default function ActivitiesPage() {
         }
       }
 
-      const cached = await withLocalStars(await getCachedActivities());
+      const cached = await withLocalStars(previous || await getCachedActivities());
       if (cancelled) return;
       if (cached.length > 0) {
         setActivities(cached);

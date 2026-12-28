@@ -244,6 +244,12 @@ async function refreshProgressSnapshot(token: string): Promise<void> {
 
 // Only a recent authenticated list can vouch for the saved version and difficulty.
 let latestList: { token: string; list: StudentActivitySummary[]; expires: number } | undefined;
+
+// A previous list may be displayed while refreshing, but only a fresh one can start a game.
+export function previousActivityList(token: string) {
+  return latestList?.token === token ? latestList.list : null;
+}
+
 const downloads = new Map<string, Promise<StudentActivityContent | null>>();
 
 function downloadActivity(summary: StudentActivitySummary, token: string) {

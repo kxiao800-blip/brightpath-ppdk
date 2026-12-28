@@ -15,7 +15,7 @@ import {
   mergeOfflineProgress,
   type StudentProgressView,
 } from "@/lib/offline/cache";
-import { loadListedActivity, prefetchActivitiesForOffline } from "@/lib/offline/sync";
+import { loadListedActivity, prefetchActivitiesForOffline, previousActivityList } from "@/lib/offline/sync";
 import { closeOfflineDb } from "@/lib/offline/db";
 import {
   getLocalBests,
@@ -277,6 +277,8 @@ describe("offline course updates", () => {
       expect(await loadListedActivity(summary.assignmentId, "different")).toBeNull();
       expect(await loadListedActivity("unlisted", "student")).toBeNull();
       vi.spyOn(Date, "now").mockReturnValue(now + 61_000);
+      expect(previousActivityList("student")).toEqual([summary]);
+      expect(previousActivityList("different")).toBeNull();
       expect(await loadListedActivity(summary.assignmentId, "student")).toBeNull();
       expect(request).toHaveBeenCalledTimes(1);
     } finally {
