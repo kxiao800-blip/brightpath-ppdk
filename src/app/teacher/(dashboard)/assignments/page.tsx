@@ -3,7 +3,7 @@
 import type { ContentLibraryItem } from "@/lib/services/assignments";
 import { useLibraryFilter } from "@/app/components/library-filter";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import {
   clearStaffSession,
@@ -17,7 +17,7 @@ import { ENGINE_LABELS } from "@/lib/engine-labels";
 import StaffLoading from "@/app/components/staff-loading";
 
 /**
- * Assign activities (T8.1, PRD F7): pick from the shared library (preset or
+ * Assign activities (T8.1, PRD F7): pick one or more from the shared library (preset or
  * teacher-created), choose a difficulty, tick any number of students, assign.
  * Re-assigning the same activity to the same child is idempotent and only
  * updates the difficulty, so stars never double count.
@@ -43,13 +43,16 @@ export default function AssignPage() {
   const [library, setLibrary] = useState<ContentLibraryItem[]>([]);
   const [classId, setClassId] = useState("");
   const [students, setStudents] = useState<StudentRow[]>([]);
+  const [rosterReady, setRosterReady] = useState(false);
   const [selectedStudentIds, setSelectedStudentIds] = useState<string[]>([]);
-  const [activityId, setActivityId] = useState("");
-  const { controls, matches } = useLibraryFilter(library, () => setActivityId(""));
+  const [activityIds, setActivityIds] = useState<string[]>([]);
+  const [wholeClass, setWholeClass] = useState(true);
+  const { controls, matches } = useLibraryFilter(library);
   const [difficulty, setDifficulty] = useState<"EASY" | "NORMAL">("NORMAL");
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [progress, setProgress] = useState("");
+  const busy = Boolean(progress);
 
   useEffect(() => {
     const session = getStaffSession();
@@ -57,6 +60,8 @@ export default function AssignPage() {
       window.location.replace("/teacher/login");
       return;
     }
+    const packId = new URLSearchParams(window.location.search).get("pack");
+    setActivityIds(packId ? [packId] : []);
     setStaff(session);
   }, []);
 
@@ -86,7 +91,7 @@ export default function AssignPage() {
     }
     const data = (await res.json()) as { id: string; name: string; classCode: string }[];
     setClasses(data);
-    if (data.length > 0) setClassId((current) => current || data[0].id);
+    if (data.length === 1) setClassId(data[0].id);
   }, []);
 
   useEffect(() => {
@@ -109,66 +114,82 @@ export default function AssignPage() {
       const data = (await res.json()) as { students: StudentRow[] };
       if (cancelled) return;
       setStudents(data.students);
-      setSelectedStudentIds((current) =>
-        current.filter((id) => data.students.some((student) => student.id === id)),
-      );
-    })();
+      setRosterReady(true);
+    })().catch(() => {
+      if (!cancelled) setError("Could not load the class roster.");
+    });
     return () => {
       cancelled = true;
     };
   }, [staff, classId]);
 
-  const selectedActivity = useMemo(
-    () => library.find((item) => item.id === activityId) ?? null,
-    [library, activityId],
-  );
+  const selected = library.filter((item) => activityIds.includes(item.id));
+  const recipients = wholeClass ? students.map((student) => student.id) : selectedStudentIds;
+  const currentClass = classes.find((item) => item.id === classId);
 
-  function toggleStudent(id: string) {
-    setSelectedStudentIds((current) =>
-      current.includes(id) ? current.filter((item) => item !== id) : [...current, id],
-    );
+  function changeClass(id: string) {
+    setClassId(id);
+    setRosterReady(false);
+    setStudents([]);
+    setSelectedStudentIds([]);
+    setMessage(null);
+    setError(null);
   }
 
   async function assign() {
-    if (!staff || !activityId || selectedStudentIds.length === 0) return;
+    if (busy || !staff || !currentClass || !rosterReady || !selected.length || !recipients.length) return;
     setError(null);
     setMessage(null);
-    setBusy(true);
+    let sent = 0;
+    let created = 0;
+    let updated = 0;
+    // Each pack is a separate transaction. Stop on failure and keep the rest selected.
     try {
-      const res = await fetch("/api/teacher/assignments", {
-        method: "POST",
-        headers: {
-          "content-type": "application/json",
-          authorization: `Bearer ${staff.token}`,
-        },
-        body: JSON.stringify({ activityId, studentIds: selectedStudentIds, difficulty }),
-      });
-      const data = (await res.json()) as {
-        assignedCount?: number;
-        updatedCount?: number;
-        error?: string;
-      };
-      if (!res.ok) {
-        setError(data.error ?? "Could not assign the activity");
-        return;
+      for (const activity of selected) {
+        setProgress(`Assigning ${sent + 1} of ${selected.length}…`);
+        const res = await fetch("/api/teacher/assignments", {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            authorization: `Bearer ${staff.token}`,
+          },
+          body: JSON.stringify({ activityId: activity.id, studentIds: recipients, difficulty }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          setError(`“${activity.titleEn}” · ${data.error ?? "Could not assign this activity."} Remaining activities are still selected.`);
+          break;
+        }
+        created += data.assignedCount;
+        updated += data.updatedCount;
+        sent++;
+        setActivityIds((ids) => ids.filter((id) => id !== activity.id));
       }
-      const created = data.assignedCount ?? 0;
-      const updated = data.updatedCount ?? 0;
-      setMessage(
-        `Assigned “${selectedActivity?.titleEn ?? "activity"}”: ${created} new, ${updated} difficulty update${updated === 1 ? "" : "s"}.`,
-      );
-      setSelectedStudentIds([]);
-      await loadLibrary(staff.token);
+      if (sent === selected.length) setSelectedStudentIds([]);
     } catch {
-      setError("Cannot reach the server. Check the internet connection.");
+      setError("Connection lost. Retry the remaining selection when online.");
     } finally {
-      setBusy(false);
+      if (sent) setMessage(`${currentClass.name} · ${sent} of ${selected.length} activities assigned · ${created} new, ${updated} updated.`);
+      setProgress("");
     }
   }
 
   if (!staff) {
     return <StaffLoading />;
   }
+
+  const classPicker = (
+    <label className="flex min-w-0 max-w-full items-center gap-2 font-semibold">
+      Class
+      <select value={classId} disabled={busy} onChange={(event) => changeClass(event.target.value)}
+        className="bp-field min-w-0">
+        <option value="">Choose a class</option>
+        {classes.map((klass) => (
+          <option key={klass.id} value={klass.id}>{klass.name} ({klass.classCode})</option>
+        ))}
+      </select>
+    </label>
+  );
 
   return (
     <section className="flex flex-col gap-6">
@@ -179,39 +200,37 @@ export default function AssignPage() {
         </p>
       </div>
 
-      {error && (
-        <p role="alert" className="bp-note bp-note-error">
-          {error}
-        </p>
-      )}
-      {message && (
-        <p role="status" className="bp-note bp-note-ok">
-          {message}
-        </p>
-      )}
-
-      <div className="flex flex-col gap-4 bp-panel p-6">
+      <fieldset disabled={busy} className="flex min-w-0 flex-col gap-4 bp-panel p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-xl font-semibold">1. Pick an activity</h2>
-          <Link
-            href="/teacher/content"
-            className="text-sm font-semibold text-lake hover:underline"
-          >
+          <h2 className="text-xl font-semibold">Quick assign</h2>
+          <Link href="/teacher/content" className="text-sm font-semibold text-lake hover:underline">
             Create your own
           </Link>
         </div>
         {controls}
-        {library.length === 0 ? (
-          <p className="text-soft">No activities yet.</p>
+        <div className="flex flex-wrap items-center gap-3 text-sm font-semibold">
+          <span className="mr-auto" aria-live="polite">{selected.length} selected</span>
+          <button type="button" className="text-lake hover:underline disabled:opacity-50"
+            disabled={!matches.length || matches.every((item) => activityIds.includes(item.id))}
+            onClick={() => setActivityIds([...new Set([...activityIds, ...matches.map((item) => item.id)])])}>
+            Select all shown ({matches.length})
+          </button>
+          <button type="button" className="text-lake hover:underline disabled:opacity-50"
+            disabled={!selected.length} onClick={() => setActivityIds([])}>Clear selection</button>
+        </div>
+        {matches.length === 0 ? (
+          <p className="text-soft">No matching activities.</p>
         ) : (
-          <div className="bp-choice-grid grid gap-3">
+          <div className="bp-choice-grid grid max-h-80 gap-3 overflow-y-auto p-1">
             {matches.map((item) => {
-              const active = item.id === activityId;
+              const active = activityIds.includes(item.id);
               return (
                 <button
                   key={item.id}
                   type="button"
-                  onClick={() => setActivityId(item.id)}
+                  onClick={() => setActivityIds((ids) =>
+                    active ? ids.filter((id) => id !== item.id) : [...ids, item.id],
+                  )}
                   aria-pressed={active}
                   className={`flex items-center gap-3 rounded-2xl border-2 p-4 text-left transition ${
                     active
@@ -219,7 +238,10 @@ export default function AssignPage() {
                       : "border-line bg-white hover:border-lake"
                   }`}
                 >
-                  <ActivityPicture src={item.coverImageUrl} engineType={item.engineType} area={areaOf(item)} className="h-16 w-16 !rounded-xl" />
+                  <span aria-hidden="true" className={`grid h-6 w-6 shrink-0 place-items-center rounded-md border ${active ? "bg-lake text-white" : "border-line"}`}>
+                    {active && "✓"}
+                  </span>
+                  <ActivityPicture src={item.coverImageUrl} engineType={item.engineType} area={areaOf(item)} className="h-12 w-12 !rounded-xl" />
                   <span className="min-w-0">
                     <span className="block break-words font-bold text-ink">
                       {item.titleEn}
@@ -238,109 +260,103 @@ export default function AssignPage() {
           </div>
         )}
 
-      </div>
-
-      <div className="bp-panel flex flex-col gap-4 p-6">
-        <h2 className="text-xl font-semibold">2. Choose how hard it is</h2>
-        <div className="flex flex-wrap items-center gap-3">
-          {(["EASY", "NORMAL"] as const).map((level) => (
-            <button
-              key={level}
-              type="button"
-              onClick={() => setDifficulty(level)}
-              aria-pressed={difficulty === level}
-              className={`bp-btn ${difficulty === level ? "bp-btn-primary" : ""}`}
-            >
-              {level === "EASY" ? "Easy: 2 answers" : "Normal: 3 answers"}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      <div className="flex flex-col gap-4 bp-panel p-6">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-xl font-semibold">3. Choose children</h2>
-          <label className="flex min-w-0 max-w-full items-center gap-2 text-[0.9375rem] font-semibold">
-            Class
-            <select
-              value={classId}
-              onChange={(event) => setClassId(event.target.value)}
-              className="bp-field"
-            >
-              {classes.map((klass) => (
-                <option key={klass.id} value={klass.id}>
-                  {klass.name} ({klass.classCode})
-                </option>
-              ))}
+        {selected.length > 0 && (
+          <div className="flex max-h-28 flex-wrap gap-2 overflow-y-auto">
+            {selected.map((item) => (
+              <button key={item.id} type="button" aria-label={`Remove ${item.titleEn}`}
+                className="rounded-xl bg-lake-wash px-3 py-2 text-sm font-semibold text-lake"
+                onClick={() => setActivityIds((ids) => ids.filter((id) => id !== item.id))}>
+                {item.titleEn} ×
+              </button>
+            ))}
+          </div>
+        )}
+        <div className="flex flex-wrap items-center gap-4 border-t border-line pt-4">
+          {classPicker}
+          <label className="flex items-center gap-2 font-semibold">
+            Difficulty
+            <select className="bp-field" value={difficulty}
+              onChange={(event) => setDifficulty(event.target.value as "EASY" | "NORMAL")}>
+              <option value="NORMAL">Normal</option>
+              <option value="EASY">Easy</option>
             </select>
           </label>
         </div>
-
-        {students.length === 0 ? (
-          <p className="text-soft">This class has no children yet.</p>
-        ) : (
-          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-            {students.map((student) => {
-              const checked = selectedStudentIds.includes(student.id);
-              return (
-                <label
-                  key={student.id}
-                  className={`flex min-h-16 cursor-pointer items-center gap-3 rounded-2xl border-2 px-4 py-2 transition ${
-                    checked
-                      ? "border-lake bg-lake-wash"
-                      : "border-line bg-white hover:border-lake"
-                  }`}
-                >
-                  <input
-                    type="checkbox"
-                    checked={checked}
-                    onChange={() => toggleStudent(student.id)}
-                    className="h-6 w-6 accent-lake"
-                  />
-                  <span className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-sun-wash text-2xl">
-                    <AvatarPhoto avatar={student.avatar} photoUrl={student.photoUrl} />
-                  </span>
-                  <span className="min-w-0">
-                    <span className="block truncate font-semibold text-ink">
-                      {student.displayName}
-                    </span>
-                    <span className="block text-sm text-soft">
-                      {student.bound ? "Tablet bound" : "No tablet yet"}
-                    </span>
-                  </span>
-                </label>
-              );
-            })}
-          </div>
-        )}
-
-        <div className="flex flex-wrap items-center gap-3">
-          <button
-            type="button"
-            onClick={() => setSelectedStudentIds(students.map((student) => student.id))}
-            className="bp-btn"
-          >
-            Select all
-          </button>
-          <button
-            type="button"
-            onClick={() => setSelectedStudentIds([])}
-            className="bp-btn"
-          >
-            Clear
-          </button>
-          <button
-            type="button"
-            disabled={busy || !activityId || selectedStudentIds.length === 0}
-            onClick={assign}
-            className="bp-btn bp-btn-primary min-h-14 flex-1 text-lg"
-          >
-            {busy
-              ? "Assigning…"
-              : `Assign to ${selectedStudentIds.length} ${selectedStudentIds.length === 1 ? "child" : "children"}`}
-          </button>
+        <div className="flex flex-wrap gap-3">
+          {[true, false].map((all) => (
+            <button key={String(all)} type="button" aria-pressed={wholeClass === all}
+              className={`bp-btn ${wholeClass === all ? "bp-btn-primary" : ""}`}
+              onClick={() => setWholeClass(all)}>
+              {all ? "Whole class" : "Choose children"}
+            </button>
+          ))}
         </div>
-      </div>
+        {!wholeClass && rosterReady && (
+          <>
+            <div className="flex gap-4 text-sm font-semibold text-lake">
+              <button type="button" onClick={() => setSelectedStudentIds(students.map((student) => student.id))}>
+                Select all children
+              </button>
+              <button type="button" onClick={() => setSelectedStudentIds([])}>Clear children</button>
+            </div>
+            <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+              {students.map((student) => {
+                const checked = selectedStudentIds.includes(student.id);
+                return (
+                  <label
+                    key={student.id}
+                    className={`flex min-h-16 cursor-pointer items-center gap-3 rounded-2xl border-2 px-4 py-2 transition ${
+                      checked
+                        ? "border-lake bg-lake-wash"
+                        : "border-line bg-white hover:border-lake"
+                    }`}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      onChange={() => setSelectedStudentIds((ids) =>
+                        checked ? ids.filter((id) => id !== student.id) : [...ids, student.id],
+                      )}
+                      className="h-6 w-6 accent-lake"
+                    />
+                    <span className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-sun-wash text-2xl">
+                      <AvatarPhoto avatar={student.avatar} photoUrl={student.photoUrl} />
+                    </span>
+                    <span className="min-w-0">
+                      <span className="block truncate font-semibold text-ink">
+                        {student.displayName}
+                      </span>
+                      <span className="block text-sm text-soft">
+                        {student.bound ? "Tablet bound" : "No tablet yet"}
+                      </span>
+                    </span>
+                  </label>
+                );
+              })}
+            </div>
+          </>
+        )}
+        <p className="text-sm text-soft">Existing assignments will use the selected difficulty.</p>
+        {error && (
+          <p role="alert" className="bp-note bp-note-error">
+            {error}
+          </p>
+        )}
+        {message && (
+          <p role="status" className="bp-note bp-note-ok">
+            {message}
+          </p>
+        )}
+        <button type="button" disabled={busy || !selected.length || !recipients.length || !rosterReady}
+          onClick={assign} className="bp-btn bp-btn-primary min-h-14 whitespace-normal">
+          {progress || (!currentClass ? "Choose a class first"
+            : !rosterReady ? (error ? "Class unavailable" : "Loading class…")
+            : !students.length ? "No children in this class"
+            : !selected.length ? "Select activities"
+            : !recipients.length ? "Choose children"
+            : `Assign ${selected.length} ${selected.length === 1 ? "activity" : "activities"} to ${wholeClass ? "all in " + currentClass.name + " (" + recipients.length + ")" : recipients.length + (recipients.length === 1 ? " child" : " children")}`)}
+        </button>
+      </fieldset>
     </section>
   );
 }

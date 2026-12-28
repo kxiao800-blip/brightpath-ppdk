@@ -4,6 +4,7 @@ import type { ContentLibraryItem as LibraryItem } from "@/lib/services/assignmen
 import { useLibraryFilter } from "@/app/components/library-filter";
 
 import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 import {
   clearStaffSession,
   getStaffSession,
@@ -373,14 +374,17 @@ export default function ContentPage() {
         <div>
           <h1 className="text-3xl font-bold">Activity content</h1>
           <p className="mt-1 text-soft">
-            Edit a pack or create an activity with your own pictures.
+            Use a ready-made pack or create an activity with your own pictures.
           </p>
         </div>
+        <Link href="/teacher/assignments" className="bp-btn bp-btn-primary">
+          Assign ready-made activities
+        </Link>
         <button
           type="button"
           onClick={startNew}
           disabled={busy || uploading}
-          className="bp-btn bp-btn-primary"
+          className="bp-btn"
         >
           <Icon name="plus" className="h-5 w-5" /> New activity
         </button>
@@ -707,7 +711,12 @@ export default function ContentPage() {
                 </span>
               </div>
             </div>
-            <div className="mt-auto flex gap-2 border-t border-line pt-3">
+            <div className="mt-auto flex flex-wrap gap-2 border-t border-line pt-3">
+              {item.source === "PRESET" && !editingId && (
+                <Link href={`/teacher/assignments?pack=${encodeURIComponent(item.id)}`} className="bp-btn bp-btn-primary">
+                  Assign
+                </Link>
+              )}
               <button
                 type="button"
                 onClick={() => void startEdit(item.id)}
