@@ -1,18 +1,15 @@
 "use client";
 
-import { useState, type CSSProperties } from "react";
+import { useState, useTransition, type CSSProperties } from "react";
 import { useRouter } from "next/navigation";
 import { getOrCreateDeviceToken } from "@/lib/offline/device-token";
 import AvatarPhoto from "../components/avatar-photo";
 import { Icon } from "../components/icons";
-import MorphButton from "../components/morph-button";
 import Scenery from "../components/scenery";
 
 /**
  * Binding flow (PRD F1, T3.4): class code -> avatar wall -> teacher
- * confirmation -> done. The teacher credential inputs appear ONLY here
- * (one-shot verification, nothing is stored on the device). Completing the
- * flow goes to the login page, not the home page.
+ * confirmation -> student login. Teacher credentials are only used for verification.
  */
 
 interface StudentInfo {
@@ -23,7 +20,7 @@ interface StudentInfo {
   bound: boolean;
 }
 
-type Step = "classCode" | "pickStudent" | "teacherConfirm" | "success";
+type Step = "classCode" | "pickStudent" | "teacherConfirm";
 
 const STEP_LABELS: Array<{ key: Step; label: string }> = [
   { key: "classCode", label: "Class" },
@@ -43,7 +40,9 @@ export default function BindPage() {
   const [teacherEmail, setTeacherEmail] = useState("");
   const [teacherPassword, setTeacherPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [submitting, setBusy] = useState(false);
+  const [navigating, startTransition] = useTransition();
+  const busy = submitting || navigating;
 
   async function submitClassCode() {
     setError(null);
@@ -95,7 +94,8 @@ export default function BindPage() {
         setError(data.error ?? "Binding failed");
         return;
       }
-      setStep("success");
+      setTeacherPassword("");
+      startTransition(() => router.replace("/"));
     } catch {
       setError("Cannot reach the server. Check the internet connection.");
     } finally {
@@ -112,7 +112,7 @@ export default function BindPage() {
       <header className="relative flex w-full max-w-4xl items-center justify-between gap-4">
         <button
           type="button"
-          hidden={step === "success"}
+          disabled={busy}
           aria-label="Back"
           onClick={() => {
             setError(null);
@@ -120,38 +120,36 @@ export default function BindPage() {
             else if (step === "pickStudent") setStep("classCode");
             else router.replace("/");
           }}
-          className="bp-press flex h-16 w-16 items-center justify-center rounded-full bg-white text-lake [&[hidden]]:hidden"
+          className="bp-press flex h-16 w-16 items-center justify-center rounded-full bg-white text-lake"
         >
           <Icon name="back" className="h-8 w-8" />
         </button>
 
-        {step !== "success" && (
-          <ol className="bp-steps flex items-center" aria-label="Setup steps">
-            {STEP_LABELS.map((item, index) => (
-              <li
-                key={item.key}
-                aria-current={index === activeIndex ? "step" : undefined}
-                className="flex items-center"
+        <ol className="bp-steps flex items-center" aria-label="Setup steps">
+          {STEP_LABELS.map((item, index) => (
+            <li
+              key={item.key}
+              aria-current={index === activeIndex ? "step" : undefined}
+              className="flex items-center"
+            >
+              {index > 0 && <span aria-hidden className="h-2 w-6 bg-sand sm:w-14" />}
+              <span
+                className={`flex min-h-12 items-center gap-2 rounded-full px-4 text-base font-semibold transition-colors ${
+                  index === activeIndex
+                    ? "bg-lake text-white"
+                    : index < activeIndex
+                      ? "bg-sun"
+                      : "bg-white text-soft"
+                }`}
               >
-                {index > 0 && <span aria-hidden className="h-2 w-6 bg-sand sm:w-14" />}
-                <span
-                  className={`flex min-h-12 items-center gap-2 rounded-full px-4 text-base font-semibold transition-colors ${
-                    index === activeIndex
-                      ? "bg-lake text-white"
-                      : index < activeIndex
-                        ? "bg-sun"
-                        : "bg-white text-soft"
-                  }`}
-                >
-                  {index < activeIndex ? <Icon name="check" className="h-5 w-5" /> : index + 1}
-                  <span className={index === activeIndex ? "" : "hidden sm:inline"}>
-                    {item.label}
-                  </span>
+                {index < activeIndex ? <Icon name="check" className="h-5 w-5" /> : index + 1}
+                <span className={index === activeIndex ? "" : "hidden sm:inline"}>
+                  {item.label}
                 </span>
-              </li>
-            ))}
-          </ol>
-        )}
+              </span>
+            </li>
+          ))}
+        </ol>
         <span className="hidden w-16 sm:block" />
       </header>
 
@@ -267,18 +265,6 @@ export default function BindPage() {
               {busy ? "Confirming…" : "Yes, confirm"}
             </button>
           </form>
-        )}
-
-        {step === "success" && selected && (
-          <section className="bp-rise flex flex-col items-center gap-7 text-center">
-            <span className="bp-pop flex h-52 w-52 items-center justify-center overflow-hidden rounded-full border-8 border-white bg-sun-wash text-[7rem] leading-none">
-              <AvatarPhoto avatar={selected.avatar} photoUrl={selected.photoUrl} />
-            </span>
-            <h1 className="text-4xl font-bold">Ready, {selected.displayName}!</h1>
-            <MorphButton variant="sun" onClick={() => router.replace("/")}>
-              Start learning
-            </MorphButton>
-          </section>
         )}
       </div>
     </main>
