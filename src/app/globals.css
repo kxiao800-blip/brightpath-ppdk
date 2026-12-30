@@ -450,6 +450,16 @@ select:not(:disabled) {
 .bp-library, .bp-player {
   background: linear-gradient(#e1f4fb, #f5fbfa 36rem);
 }
+/* Activity list and questions: still scenery that stays put while cards scroll. */
+.bp-scenic { isolation: isolate; background: #e4f4fa; }
+.bp-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+  background: linear-gradient(#d3edf8, #eef8fa 65%);
+}
 .bp-student-heading > :last-child {
   border: 3px solid white;
   box-shadow: 0 3px 12px #23687b17;

@@ -34,6 +34,7 @@ import {
   type StudentSession,
 } from "@/lib/session/student-session";
 import { Hand, Icon, PlayIcon, Star, type IconName } from "../../../components/icons";
+import LibraryBackdrop from "../../../components/library-backdrop";
 import MorphButton from "../../../components/morph-button";
 import PathProgress from "../../../components/path-progress";
 import { BackButton, PageLoading } from "../../../components/student-header";
@@ -421,7 +422,8 @@ export default function ActivityPlayerPage() {
   const task = TASK[view.kind === "puzzle-board" ? "puzzle" : (view.promptMode ?? "image")];
 
   return (
-    <main className="bp-page bp-player flex flex-col gap-4 px-4 py-4 sm:px-8 sm:py-6">
+    <main className="bp-page bp-player bp-scenic flex flex-col gap-4 px-4 py-4 sm:px-8 sm:py-6">
+      <LibraryBackdrop quiet />
       <p className="sr-only" role="status" aria-live="polite">
         {result
           ? "Activity complete"

@@ -9,6 +9,7 @@ import { loadListedActivity } from "@/lib/offline/sync";
 import { getStoredSession } from "@/lib/session/student-session";
 import { useStudentProgress } from "../use-student-progress";
 import ActivityPicture from "../../components/activity-picture";
+import LibraryBackdrop from "../../components/library-backdrop";
 import { areaOf, CATEGORY_STYLE } from "../../components/category";
 import { Icon, PlayIcon, StarRow } from "../../components/icons";
 import MorphButton from "../../components/morph-button";
@@ -64,7 +65,8 @@ export default function ActivitiesPage() {
   };
 
   return (
-    <main data-restored={saved ? "true" : undefined} className="bp-page bp-library px-4 py-5 sm:px-8 sm:py-7">
+    <main data-restored={saved ? "true" : undefined} className="bp-page bp-library bp-scenic px-4 py-5 sm:px-8 sm:py-7">
+      <LibraryBackdrop />
       <div className="mx-auto flex w-full max-w-5xl flex-col gap-8">
         <StudentHeader
           title="My activities"
