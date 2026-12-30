@@ -61,6 +61,25 @@ export default function ActivitiesPage() {
   );
 }
 
+// Lock the gesture to the current area and the nearest edge of each neighbour.
+function swipeRange(el: HTMLElement) {
+  const sections = Array.from(el.children) as HTMLElement[];
+  const middle = el.scrollLeft + el.clientWidth / 2;
+  let index = 0;
+  for (let i = 1; i < sections.length; i++) {
+    const previous = sections[i - 1];
+    if (middle < (previous.offsetLeft + previous.offsetWidth + sections[i].offsetLeft) / 2) break;
+    index = i;
+  }
+  const section = sections[index];
+  const start = section.offsetLeft;
+  const end = Math.max(start, start + section.offsetWidth - el.clientWidth);
+  const previous = sections[index - 1];
+  const min = previous ? previous.offsetLeft + previous.offsetWidth - el.clientWidth : start;
+  const max = sections[index + 1]?.offsetLeft ?? end;
+  return { index, start, end, min, max, clamp: (x: number) => Math.max(min, Math.min(max, x)) };
+}
+
 function ActivityShelf({ activities, saved, open }: {
   activities: StudentActivitySummary[];
   saved: typeof returnView;
@@ -77,7 +96,10 @@ function ActivityShelf({ activities, saved, open }: {
   const tabIndex = Math.max(0, groups.findIndex((group) => group.area === selected));
   const active = groups[tabIndex].area;
   const destination = useRef<number | null>(null);
-  const drag = useRef<{ x: number; left: number } | null>(null);
+  const drag = useRef<{
+    id: number; x: number; left: number; lastX: number; time: number;
+    velocity: number; range: ReturnType<typeof swipeRange>;
+  } | null>(null);
 
   useLayoutEffect(() => {
     const el = track.current!;
@@ -87,12 +109,7 @@ function ActivityShelf({ activities, saved, open }: {
     let timer: number;
     function settle() {
       if (drag.current || !el.clientWidth) return;
-      const center = el.scrollLeft + el.clientWidth / 2;
-      const sections = Array.from(el.children) as HTMLElement[];
-      const section = sections.find((item) => item.offsetLeft + item.offsetWidth >= center)
-        ?? sections[sections.length - 1];
-      const start = section.offsetLeft;
-      const end = start + section.offsetWidth - el.clientWidth;
+      const { start, end } = swipeRange(el);
       const left = Math.max(start, Math.min(end, el.scrollLeft));
       if (Math.abs(el.scrollLeft - left) > 1) {
         el.scrollTo({ left, behavior: reduced() ? "instant" : "smooth" });
@@ -139,40 +156,30 @@ function ActivityShelf({ activities, saved, open }: {
       if (Math.abs(el.scrollLeft - destination.current) < 1) destination.current = null;
       return;
     }
-    const end = el.scrollLeft + el.clientWidth >= el.scrollWidth - 1;
-    const marker = el.scrollLeft + el.clientWidth / 2;
-    let index = 0;
-    if (el.scrollLeft > 1) {
-      while (index + 1 < groups.length &&
-        (end || (el.children[index + 1] as HTMLElement).offsetLeft <= marker)) index++;
-    }
-    setSelected(groups[index].area);
+    setSelected(groups[swipeRange(el).index].area);
   }
 
   useEffect(() => {
     const el = track.current!;
+    let wheelRange: ReturnType<typeof swipeRange> | undefined;
+    let lastWheel = 0;
     function wheel(event: WheelEvent) {
-      destination.current = null;
-      if (event.ctrlKey || event.shiftKey || Math.abs(event.deltaX) >= Math.abs(event.deltaY)) return;
-      if (el.scrollWidth <= el.clientWidth) return;
+      if (event.ctrlKey || el.scrollWidth <= el.clientWidth) return;
       event.preventDefault();
+      if (drag.current) return;
+      destination.current = null;
+      if (!wheelRange || event.timeStamp - lastWheel > 200) wheelRange = swipeRange(el);
+      lastWheel = event.timeStamp;
       const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? el.clientWidth : 1;
-      const delta = event.deltaY * unit;
-      // A single mouse-wheel notch must also be able to cross a section boundary.
-      for (const section of Array.from(el.children) as HTMLElement[]) {
-        const start = section.offsetLeft;
-        const end = start + section.offsetWidth - el.clientWidth;
-        const edge = delta > 0 ? end : start;
-        if (Math.abs(el.scrollLeft - edge) <= 1 && Math.abs(delta) >= 40) {
-          const sibling = delta > 0 ? section.nextElementSibling : section.previousElementSibling;
-          if (sibling instanceof HTMLElement) {
-            const left = sibling.offsetLeft + (delta > 0 ? 0 : sibling.offsetWidth - el.clientWidth);
-            el.scrollTo({ left, behavior: reduced() ? "instant" : "smooth" });
-            return;
-          }
-        }
+      const horizontal = Math.abs(event.deltaX) > Math.abs(event.deltaY);
+      const delta = (horizontal ? event.deltaX : event.deltaY) * unit;
+      const { start, end, min, max, clamp } = wheelRange;
+      if (!horizontal && Math.abs(delta) >= 40 &&
+          (delta > 0 ? el.scrollLeft >= end - 1 : el.scrollLeft <= start + 1)) {
+        el.scrollTo({ left: delta > 0 ? max : min, behavior: reduced() ? "instant" : "smooth" });
+      } else {
+        el.scrollLeft = clamp(el.scrollLeft + delta);
       }
-      el.scrollLeft += delta;
     }
     el.addEventListener("wheel", wheel, { passive: false });
     return () => el.removeEventListener("wheel", wheel);
@@ -184,19 +191,41 @@ function ActivityShelf({ activities, saved, open }: {
         onScroll={followScroll}
         onDragStart={(event) => event.preventDefault()}
         onPointerDown={(event) => {
+          if (!event.isPrimary || event.button !== 0) return;
+          const el = event.currentTarget;
           destination.current = null;
-          if (event.pointerType === "mouse" && event.button === 0) {
-            drag.current = { x: event.clientX, left: event.currentTarget.scrollLeft };
-          }
+          el.scrollTo({ left: el.scrollLeft, behavior: "instant" });
+          drag.current = {
+            id: event.pointerId, x: event.clientX, left: el.scrollLeft,
+            lastX: event.clientX, time: event.timeStamp, velocity: 0, range: swipeRange(el),
+          };
         }}
         onPointerMove={(event) => {
-          if (!drag.current || !(event.buttons & 1)) return;
-          const delta = drag.current.x - event.clientX;
-          if (Math.abs(delta) < 5) return;
-          event.currentTarget.setPointerCapture(event.pointerId);
-          event.currentTarget.scrollLeft = drag.current.left + delta;
+          const gesture = drag.current;
+          if (!gesture || gesture.id !== event.pointerId || !(event.buttons & 1)) return;
+          const el = event.currentTarget;
+          const delta = gesture.x - event.clientX;
+          if (Math.abs(delta) < 5 && !el.hasPointerCapture(event.pointerId)) return;
+          el.setPointerCapture(event.pointerId);
+          gesture.velocity = (gesture.lastX - event.clientX) / Math.max(1, event.timeStamp - gesture.time);
+          gesture.time = event.timeStamp;
+          gesture.lastX = event.clientX;
+          el.scrollLeft = gesture.range.clamp(gesture.left + delta);
         }}
-        onPointerUp={() => { drag.current = null; }}
+        onPointerUp={(event) => {
+          const gesture = drag.current;
+          if (!gesture || gesture.id !== event.pointerId) return;
+          drag.current = null;
+          const el = event.currentTarget;
+          if (!el.hasPointerCapture(event.pointerId)) return;
+          const { start, end, min, max, clamp } = gesture.range;
+          const speed = event.pointerType === "touch" && event.timeStamp - gesture.time < 90 ? gesture.velocity : 0;
+          const projected = clamp(el.scrollLeft + Math.max(-3, Math.min(3, speed)) * 110);
+          const threshold = Math.min(120, el.clientWidth * 0.24);
+          const left = projected > end + threshold ? max : projected < start - threshold ? min
+            : Math.max(start, Math.min(end, projected));
+          el.scrollTo({ left, behavior: reduced() ? "instant" : "smooth" });
+        }}
         onPointerCancel={() => { drag.current = null; }}
         onKeyDown={(event) => {
           if (event.key === "ArrowRight" || event.key === "ArrowLeft") {
