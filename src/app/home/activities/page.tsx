@@ -80,7 +80,40 @@ function ActivityShelf({ activities, saved, open }: {
   const drag = useRef<{ x: number; left: number } | null>(null);
 
   useLayoutEffect(() => {
-    if (saved) track.current!.scrollLeft = saved.left;
+    const el = track.current!;
+    if (saved) el.scrollLeft = saved.left;
+
+    // Let the swipe finish before aligning a boundary. A wide section can scroll freely.
+    let timer: number;
+    function settle() {
+      if (drag.current || !el.clientWidth) return;
+      const center = el.scrollLeft + el.clientWidth / 2;
+      const sections = Array.from(el.children) as HTMLElement[];
+      const section = sections.find((item) => item.offsetLeft + item.offsetWidth >= center)
+        ?? sections[sections.length - 1];
+      const start = section.offsetLeft;
+      const end = start + section.offsetWidth - el.clientWidth;
+      const left = Math.max(start, Math.min(end, el.scrollLeft));
+      if (Math.abs(el.scrollLeft - left) > 1) {
+        el.scrollTo({ left, behavior: reduced() ? "instant" : "smooth" });
+      }
+    }
+    function schedule() {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(settle, 140);
+    }
+    const observer = new ResizeObserver(schedule);
+    observer.observe(el);
+    el.addEventListener("scroll", schedule);
+    el.addEventListener("pointerup", schedule);
+    el.addEventListener("pointercancel", schedule);
+    return () => {
+      observer.disconnect();
+      window.clearTimeout(timer);
+      el.removeEventListener("scroll", schedule);
+      el.removeEventListener("pointerup", schedule);
+      el.removeEventListener("pointercancel", schedule);
+    };
   }, [saved]);
 
   useLayoutEffect(() => {
@@ -124,7 +157,22 @@ function ActivityShelf({ activities, saved, open }: {
       if (el.scrollWidth <= el.clientWidth) return;
       event.preventDefault();
       const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? el.clientWidth : 1;
-      el.scrollLeft += event.deltaY * unit;
+      const delta = event.deltaY * unit;
+      // A single mouse-wheel notch must also be able to cross a section boundary.
+      for (const section of Array.from(el.children) as HTMLElement[]) {
+        const start = section.offsetLeft;
+        const end = start + section.offsetWidth - el.clientWidth;
+        const edge = delta > 0 ? end : start;
+        if (Math.abs(el.scrollLeft - edge) <= 1 && Math.abs(delta) >= 40) {
+          const sibling = delta > 0 ? section.nextElementSibling : section.previousElementSibling;
+          if (sibling instanceof HTMLElement) {
+            const left = sibling.offsetLeft + (delta > 0 ? 0 : sibling.offsetWidth - el.clientWidth);
+            el.scrollTo({ left, behavior: reduced() ? "instant" : "smooth" });
+            return;
+          }
+        }
+      }
+      el.scrollLeft += delta;
     }
     el.addEventListener("wheel", wheel, { passive: false });
     return () => el.removeEventListener("wheel", wheel);
@@ -132,17 +180,6 @@ function ActivityShelf({ activities, saved, open }: {
 
   return (
     <>
-      <div ref={tabs} role="group" aria-label="Learning area" className="area-tabs">
-        <div className="area-rail" style={{ "--areas": groups.length, "--active": tabIndex } as CSSProperties}>
-          {groups.map(({ area }, index) => (
-            <button key={area} type="button" aria-pressed={area === active}
-              onClick={() => go(index)}>
-              <Icon name={area} className="h-5 w-5" />
-              {LEARNING_CATEGORIES[area].label}
-            </button>
-          ))}
-        </div>
-      </div>
       <div ref={track} className="activity-track" aria-label="Activities" role="region"
         onScroll={followScroll}
         onDragStart={(event) => event.preventDefault()}
@@ -165,7 +202,7 @@ function ActivityShelf({ activities, saved, open }: {
           if (event.key === "ArrowRight" || event.key === "ArrowLeft") {
             event.preventDefault();
             destination.current = null;
-            event.currentTarget.scrollBy({ left: event.key === "ArrowRight" ? 180 : -180,
+            event.currentTarget.scrollBy({ left: event.currentTarget.clientWidth * (event.key === "ArrowRight" ? .65 : -.65),
               behavior: reduced() ? "instant" : "smooth" });
           }
         }}>
@@ -190,6 +227,17 @@ function ActivityShelf({ activities, saved, open }: {
             ))}
           </section>
         ))}
+      </div>
+      <div ref={tabs} role="group" aria-label="Learning area" className="area-tabs">
+        <div className="area-rail" style={{ "--areas": groups.length, "--active": tabIndex } as CSSProperties}>
+          {groups.map(({ area }, index) => (
+            <button key={area} type="button" aria-pressed={area === active}
+              onClick={() => go(index)}>
+              <Icon name={area} className="h-5 w-5" />
+              {LEARNING_CATEGORIES[area].label}
+            </button>
+          ))}
+        </div>
       </div>
     </>
   );
