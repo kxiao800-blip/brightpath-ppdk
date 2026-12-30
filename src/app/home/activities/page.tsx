@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useState, type CSSProperties } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { useRouter } from "next/navigation";
 import type { StudentActivitySummary } from "@/engines/content";
 import type { LearningCategory } from "@/lib/entities";
@@ -10,174 +10,187 @@ import { getStoredSession } from "@/lib/session/student-session";
 import { useStudentProgress } from "../use-student-progress";
 import ActivityPicture from "../../components/activity-picture";
 import LibraryBackdrop from "../../components/library-backdrop";
-import { areaOf, CATEGORY_STYLE } from "../../components/category";
+import { areaOf } from "../../components/category";
 import { Icon, PlayIcon, StarRow } from "../../components/icons";
 import MorphButton from "../../components/morph-button";
 import StudentHeader, { OfflineNotice, PageLoading } from "../../components/student-header";
 
-// Keep the list position only for a trip from this tab's library into a game.
-let returnView: { expiresAt: number; area: LearningCategory | null; top: number } | null = null;
+let returnView: { expiresAt: number; left: number; area: LearningCategory } | null = null;
+const reduced = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-/**
- * My activities (T4.3 queue, F3 card list). One suggested activity on top, so
- * a child never has to choose from a wall of cards; everything else follows,
- * filterable by learning area. Each card is a single big button.
- */
 export default function ActivitiesPage() {
   const router = useRouter();
   const { session, activities, error, offlineUsed } = useStudentProgress();
   const [saved] = useState(() =>
     returnView && returnView.expiresAt === getStoredSession()?.expiresAt ? returnView : null,
   );
-  const [filter, setSelected] = useState<LearningCategory | null>(saved?.area ?? null);
-  const ready = activities !== null;
-  useLayoutEffect(() => {
-    if (!ready || !saved) return;
-    returnView = null;
-    const restore = () => window.scrollTo({ top: saved.top, behavior: "instant" });
-    restore();
-    // The router can reset scroll after the list's layout effect on browser Back.
-    const frame = requestAnimationFrame(restore);
-    return () => cancelAnimationFrame(frame);
-  }, [ready, saved]);
-
-  // Something new first, otherwise the one with the most stars still to win.
-  const areas = (Object.keys(LEARNING_CATEGORIES) as LearningCategory[]).filter((area) =>
-    activities?.some((item) => areaOf(item) === area),
-  );
-  const selected = filter && areas.includes(filter) ? filter : null;
-  const items = (activities ?? []).filter((item) => !selected || areaOf(item) === selected);
-  const next = items.length
-    ? items.reduce((best, item) => (item.bestStars < best.bestStars ? item : best))
-    : null;
-  const remaining = items.filter((item) => item !== next);
-  useEffect(() => {
-    if (next) router.prefetch(`/home/activities/${next.assignmentId}`);
-  }, [next, router]);
+  useEffect(() => { returnView = null; }, []);
 
   if (!session) return <PageLoading />;
 
-  const open = (item: StudentActivitySummary) => {
-    returnView = { expiresAt: session.expiresAt, area: selected, top: window.scrollY };
+  const open = (item: StudentActivitySummary, left: number, area: LearningCategory) => {
+    returnView = { expiresAt: session.expiresAt, left, area };
     const token = getStoredSession()?.token;
     if (token) void loadListedActivity(item.assignmentId, token);
     router.push(`/home/activities/${item.assignmentId}`);
   };
 
   return (
-    <main data-restored={saved ? "true" : undefined} className="bp-page bp-library px-4 py-5 sm:px-8 sm:py-7">
+    <main className="bp-page bp-library activity-library">
       <LibraryBackdrop />
-      <div className="mx-auto flex w-full max-w-5xl flex-col gap-8">
-        <StudentHeader
-          title="My activities"
-          avatar={session.student.avatar}
-          photoUrl={session.student.photoUrl}
-        />
-
+      <div className="library-frame">
+        <StudentHeader title="My activities" avatar={session.student.avatar} photoUrl={session.student.photoUrl} />
         {offlineUsed && <OfflineNotice>No internet. These are saved on your tablet.</OfflineNotice>}
-
-        {error && (
-          <div role="alert" className="bp-card flex flex-col items-center gap-5 p-10 text-center">
-            <Icon name="cloudAlert" className="h-20 w-20 text-lake" />
-            <p className="text-2xl font-semibold">We can’t reach the school yet.</p>
+        {error ? (
+          <div role="alert" className="bp-card flex flex-col items-center gap-5 p-8 text-center">
+            <Icon name="cloudAlert" className="h-16 w-16 text-lake" />
+            <p className="text-xl font-semibold">We can’t reach the school yet.</p>
             <MorphButton onClick={() => window.location.reload()}>Try again</MorphButton>
           </div>
-        )}
-
-        {activities === null && !error && (
-          <div role="status" aria-label="Loading activities" className="flex flex-col gap-8">
-            <div className="h-56 animate-pulse rounded-[2rem] bg-white" />
-            <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
-              {[0, 1, 2, 3].map((key) => (
-                <div key={key} className="h-52 animate-pulse rounded-[2rem] bg-white" />
-              ))}
-            </div>
-          </div>
-        )}
-
-        {activities?.length === 0 && (
-          <p className="bp-card p-12 text-center text-2xl font-semibold">
+        ) : !activities ? (
+          <div role="status" aria-label="Loading activities" className="flex-1 animate-pulse rounded-3xl bg-white/60" />
+        ) : activities.length === 0 ? (
+          <p className="bp-card p-10 text-center text-xl font-semibold">
             Nothing here yet. Your teacher will add something soon.
           </p>
-        )}
-
-        {areas.length > 1 && (
-          <div role="group" aria-label="Learning area" className="bp-filters flex flex-wrap gap-2">
-            {[null, ...areas].map((area) => (
-              <button
-                key={area ?? "all"}
-                type="button"
-                aria-pressed={selected === area}
-                onClick={() => setSelected(area)}
-                className="flex min-h-16 flex-auto items-center justify-center gap-2 rounded-2xl bg-white px-3 text-lg font-semibold"
-              >
-                <Icon
-                  name={area ?? "overview"}
-                  className={`h-6 w-6 shrink-0 ${area ? CATEGORY_STYLE[area].text : "text-lake"}`}
-                />
-                {area ? LEARNING_CATEGORIES[area].label : "All"}
-              </button>
-            ))}
-          </div>
-        )}
-
-        {next && (
-          <section
-            key={next.assignmentId}
-            aria-label="Next activity"
-            className="bp-card bp-rise bp-feature flex items-center gap-5 p-5 sm:gap-7 sm:p-7"
-          >
-            <ActivityPicture
-              src={next.coverImageUrl}
-              engineType={next.engineType}
-              area={areaOf(next)}
-              className="h-24 w-24 sm:h-36 sm:w-36"
-            />
-            <div className="grid min-w-0 flex-1 items-center gap-2 sm:grid-cols-[1fr_auto] sm:gap-x-6">
-              <h2 className="break-words text-2xl font-bold tracking-tight sm:self-end sm:text-4xl">{next.titleEn}</h2>
-              <span className="sm:col-start-1 sm:self-start"><StarRow count={next.bestStars} className="h-8 w-8" /></span>
-              <span className="justify-self-start rounded-full sm:col-start-2 sm:row-span-2 sm:row-start-1">
-                <MorphButton
-                  variant="sun"
-                  onClick={() => open(next)}
-                  ariaLabel={`Play ${next.titleEn}`}
-                  className="min-h-16 px-6 sm:px-12"
-                >
-                  <PlayIcon className="h-7 w-7" /> Play
-                </MorphButton>
-              </span>
-            </div>
-          </section>
-        )}
-
-        {remaining.length > 0 && (
-          <section aria-label="More activities" className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 sm:gap-5">
-            {remaining.map((item, index) => (
-              <button
-                key={item.assignmentId}
-                type="button"
-                onPointerEnter={() => router.prefetch(`/home/activities/${item.assignmentId}`)}
-                onFocus={() => router.prefetch(`/home/activities/${item.assignmentId}`)}
-                onClick={() => open(item)}
-                aria-label={`Play ${item.titleEn}. ${item.bestStars} of 3 stars`}
-                style={{ "--i": index } as CSSProperties}
-                className="bp-card bp-press bp-tile flex min-h-48 flex-col items-center gap-3 p-3 sm:p-4 text-center"
-              >
-                <ActivityPicture
-                  src={item.coverImageUrl}
-                  engineType={item.engineType}
-                  area={areaOf(item)}
-                  className="h-24 w-full sm:h-28"
-                />
-                <span className="flex flex-1 items-center text-lg font-semibold leading-snug">
-                  {item.titleEn}
-                </span>
-                <StarRow count={item.bestStars} />
-              </button>
-            ))}
-          </section>
+        ) : (
+          <ActivityShelf activities={activities} saved={saved} open={open} />
         )}
       </div>
     </main>
+  );
+}
+
+function ActivityShelf({ activities, saved, open }: {
+  activities: StudentActivitySummary[];
+  saved: typeof returnView;
+  open: (item: StudentActivitySummary, left: number, area: LearningCategory) => void;
+}) {
+  const router = useRouter();
+  const track = useRef<HTMLDivElement>(null);
+  const tabs = useRef<HTMLDivElement>(null);
+  const groups = useMemo(() =>
+    (Object.keys(LEARNING_CATEGORIES) as LearningCategory[])
+      .map((area) => ({ area, items: activities.filter((item) => areaOf(item) === area) }))
+      .filter((group) => group.items.length), [activities]);
+  const [selected, setSelected] = useState(saved?.area ?? groups[0].area);
+  const tabIndex = Math.max(0, groups.findIndex((group) => group.area === selected));
+  const active = groups[tabIndex].area;
+  const destination = useRef<number | null>(null);
+  const drag = useRef<{ x: number; left: number } | null>(null);
+
+  useLayoutEffect(() => {
+    if (saved) track.current!.scrollLeft = saved.left;
+  }, [saved]);
+
+  useLayoutEffect(() => {
+    const bar = tabs.current!;
+    const tab = bar.querySelectorAll("button")[tabIndex];
+    bar.scrollTo({ left: tab.offsetLeft + (tab.offsetWidth - bar.clientWidth) / 2,
+      behavior: reduced() || bar.dataset.ready !== "yes" ? "instant" : "smooth" });
+    bar.dataset.ready = "yes";
+  }, [tabIndex]);
+
+  function go(index: number) {
+    const el = track.current!;
+    const section = el.children[index] as HTMLElement;
+    const left = Math.min(section.offsetLeft, el.scrollWidth - el.clientWidth);
+    destination.current = Math.abs(el.scrollLeft - left) < 1 ? null : left;
+    setSelected(groups[index].area);
+    el.scrollTo({ left, behavior: reduced() ? "instant" : "smooth" });
+  }
+
+  function followScroll() {
+    const el = track.current!;
+    if (destination.current !== null) {
+      if (Math.abs(el.scrollLeft - destination.current) < 1) destination.current = null;
+      return;
+    }
+    const end = el.scrollLeft + el.clientWidth >= el.scrollWidth - 1;
+    const marker = el.scrollLeft + el.clientWidth / 2;
+    let index = 0;
+    if (el.scrollLeft > 1) {
+      while (index + 1 < groups.length &&
+        (end || (el.children[index + 1] as HTMLElement).offsetLeft <= marker)) index++;
+    }
+    setSelected(groups[index].area);
+  }
+
+  useEffect(() => {
+    const el = track.current!;
+    function wheel(event: WheelEvent) {
+      destination.current = null;
+      if (event.ctrlKey || event.shiftKey || Math.abs(event.deltaX) >= Math.abs(event.deltaY)) return;
+      if (el.scrollWidth <= el.clientWidth) return;
+      event.preventDefault();
+      const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? el.clientWidth : 1;
+      el.scrollLeft += event.deltaY * unit;
+    }
+    el.addEventListener("wheel", wheel, { passive: false });
+    return () => el.removeEventListener("wheel", wheel);
+  }, []);
+
+  return (
+    <>
+      <div ref={tabs} role="group" aria-label="Learning area" className="area-tabs">
+        <div className="area-rail" style={{ "--areas": groups.length, "--active": tabIndex } as CSSProperties}>
+          {groups.map(({ area }, index) => (
+            <button key={area} type="button" aria-pressed={area === active}
+              onClick={() => go(index)}>
+              <Icon name={area} className="h-5 w-5" />
+              {LEARNING_CATEGORIES[area].label}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div ref={track} className="activity-track" aria-label="Activities" role="region"
+        onScroll={followScroll}
+        onDragStart={(event) => event.preventDefault()}
+        onPointerDown={(event) => {
+          destination.current = null;
+          if (event.pointerType === "mouse" && event.button === 0) {
+            drag.current = { x: event.clientX, left: event.currentTarget.scrollLeft };
+          }
+        }}
+        onPointerMove={(event) => {
+          if (!drag.current || !(event.buttons & 1)) return;
+          const delta = drag.current.x - event.clientX;
+          if (Math.abs(delta) < 5) return;
+          event.currentTarget.setPointerCapture(event.pointerId);
+          event.currentTarget.scrollLeft = drag.current.left + delta;
+        }}
+        onPointerUp={() => { drag.current = null; }}
+        onPointerCancel={() => { drag.current = null; }}
+        onKeyDown={(event) => {
+          if (event.key === "ArrowRight" || event.key === "ArrowLeft") {
+            event.preventDefault();
+            destination.current = null;
+            event.currentTarget.scrollBy({ left: event.key === "ArrowRight" ? 180 : -180,
+              behavior: reduced() ? "instant" : "smooth" });
+          }
+        }}>
+        {groups.map(({ area, items }) => (
+          <section key={area} aria-label={LEARNING_CATEGORIES[area].label} className="activity-sheet">
+            {items.map((item) => (
+              <button key={item.assignmentId} type="button" className="bp-card bp-press activity-tile"
+                onPointerEnter={() => router.prefetch(`/home/activities/${item.assignmentId}`)}
+                onFocus={() => router.prefetch(`/home/activities/${item.assignmentId}`)}
+                onClick={() => open(item, track.current!.scrollLeft, active)}
+                aria-label={`Play ${item.titleEn}. ${item.bestStars} of 3 stars`}>
+                <ActivityPicture src={item.coverImageUrl} engineType={item.engineType}
+                  area={area} className="h-full w-full min-h-0 !rounded-2xl" />
+                <span className="activity-title">{item.titleEn}</span>
+                <span className="flex w-full items-center justify-between">
+                  <StarRow count={item.bestStars} className="h-6 w-6" />
+                  <span className="grid h-9 w-9 place-items-center rounded-full bg-lake text-white">
+                    <PlayIcon className="h-5 w-5" />
+                  </span>
+                </span>
+              </button>
+            ))}
+          </section>
+        ))}
+      </div>
+    </>
   );
 }
