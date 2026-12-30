@@ -72,8 +72,8 @@ export function Star({ on = true, className = "h-6 w-6" }: { on?: boolean; class
     <svg viewBox="0 0 24 24" className={`shrink-0 ${className}`} aria-hidden>
       <path
         d={STAR}
-        fill={on ? "#ffc640" : "#ffffff"}
-        stroke={on ? "#d3951a" : "#b4ccd0"}
+        fill={on ? "#f3c766" : "#fbfdfa"}
+        stroke={on ? "#b5842a" : "#93aaaa"}
         strokeWidth="1.5"
         strokeLinejoin="round"
       />
@@ -98,8 +98,8 @@ export function Hand({ className = "h-16 w-16" }: { className?: string }) {
     <svg viewBox="0 0 48 48" className={className} aria-hidden>
       <path
         d="M19 7c2.2 0 3.6 1.6 3.6 3.7V21l9.7 2.2c3.6.8 5.4 3 5 6.6l-1 7.2c-.5 3.5-2.6 5.5-6.2 5.5h-5.6c-3 0-5.2-1.1-7-3.5l-6.6-8.9c-1.3-1.8-1.1-3.9.5-5.1 1.5-1.1 3.3-.8 4.5.6V10.7C15.9 8.6 17.1 7 19 7z"
-        fill="#ffffff"
-        stroke="#17323b"
+        fill="#fbfdfa"
+        stroke="#1f3a44"
         strokeWidth="2.6"
         strokeLinejoin="round"
       />

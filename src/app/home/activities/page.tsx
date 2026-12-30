@@ -65,7 +65,7 @@ export default function ActivitiesPage() {
   };
 
   return (
-    <main data-restored={saved ? "true" : undefined} className="bp-page bp-library bp-scenic px-4 py-5 sm:px-8 sm:py-7">
+    <main data-restored={saved ? "true" : undefined} className="bp-page bp-library px-4 py-5 sm:px-8 sm:py-7">
       <LibraryBackdrop />
       <div className="mx-auto flex w-full max-w-5xl flex-col gap-8">
         <StudentHeader
@@ -109,7 +109,7 @@ export default function ActivitiesPage() {
                 type="button"
                 aria-pressed={selected === area}
                 onClick={() => setSelected(area)}
-                className="flex min-h-16 flex-auto items-center justify-center gap-2 rounded-2xl bg-white px-3 font-semibold"
+                className="flex min-h-16 flex-auto items-center justify-center gap-2 rounded-2xl bg-white px-3 text-lg font-semibold"
               >
                 <Icon
                   name={area ?? "overview"}

@@ -37,7 +37,7 @@ const LEVEL_STYLES: Record<StudentRow["level"], { ring: string; dot: string; lab
   red: { ring: "border-l-clay", dot: "bg-clay", label: "Needs attention" },
   yellow: { ring: "border-l-sun", dot: "bg-sun", label: "Getting there" },
   green: { ring: "border-l-leaf", dot: "bg-leaf", label: "On track" },
-  none: { ring: "border-l-[#9db3b9]", dot: "bg-[#9db3b9]", label: "Nothing assigned" },
+  none: { ring: "border-l-[#8fa3a5]", dot: "bg-[#8fa3a5]", label: "Nothing assigned" },
 };
 
 function activityText(row: StudentRow): string {
@@ -163,7 +163,7 @@ export default function ReportsPage() {
           </div>
 
           {sortedStudents.length === 0 ? (
-            <p className="rounded-3xl bg-white p-8 text-center text-soft shadow">
+            <p className="bp-panel p-8 text-center text-soft">
               This class has no children yet.
             </p>
           ) : (
@@ -173,7 +173,7 @@ export default function ReportsPage() {
                 return (
                   <li
                     key={student.id}
-                    className={`bp-report flex flex-wrap items-center gap-3 rounded-2xl border-l-4 bg-white p-4 sm:gap-5 sm:p-5 ${style.ring}`}
+                    className={`bp-report flex flex-wrap items-center gap-3 rounded-2xl border-l-[6px] bg-white p-4 sm:gap-5 sm:p-5 ${style.ring}`}
                   >
                     <span className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-sun-wash text-3xl">
                       <AvatarPhoto avatar={student.avatar} photoUrl={student.photoUrl} />
@@ -189,7 +189,7 @@ export default function ReportsPage() {
                       <p className="text-sm text-soft">
                         {student.completedCount}/{student.assignedCount} activities, {student.totalStars} stars. {activityText(student)}
                       </p>
-                      <div className="mt-2 h-2 w-full max-w-xs overflow-hidden rounded-full bg-mist">
+                      <div className="mt-2 h-2 w-full max-w-xs overflow-hidden rounded-full bg-line">
                         <div
                           className={`bp-meter h-full rounded-full ${style.dot}`}
                           style={{ width: `${Math.min(100, student.progressPercent)}%` }}

@@ -110,24 +110,26 @@ export default function TeacherDashboardPage() {
         </p>
       )}
 
-      <ul className="bp-overview grid gap-4 sm:grid-cols-2 sm:gap-5">
+      <ul className="bp-overview bp-panel overflow-hidden">
         {STEPS.map((step) => (
-          <li key={step.href}>
+          <li key={step.href} className="border-b border-line last:border-b-0">
             <Link
               href={step.href}
-              className="bp-panel group grid h-full grid-cols-[1fr_auto] items-center gap-x-3 gap-y-4 p-5 sm:p-6"
+              className="group grid min-h-28 grid-cols-[auto_1fr_auto] items-center gap-x-5 px-5 py-5 transition-colors hover:bg-mist"
             >
-              <span className="bp-step-icon flex h-14 w-14 items-center justify-center rounded-2xl bg-lake-wash text-lake">
+              <span className="bp-step-icon flex h-15 w-15 items-center justify-center rounded-full bg-lake-wash text-lake">
                 <Icon name={step.icon} className="h-7 w-7" />
               </span>
-              <Icon name="next" className="h-6 w-6 text-lake transition-transform group-hover:translate-x-1" />
-              <span className="col-span-2 self-start">
-                <span className="block text-xl font-bold">{step.title}</span>
-                <span className="mt-1 block text-soft">{step.detail}</span>
+              <span className="grid min-w-0 gap-x-6 gap-y-1 sm:grid-cols-[1fr_auto] sm:items-center">
+                <span>
+                  <span className="block text-xl font-semibold">{step.title}</span>
+                  <span className="mt-0.5 block text-soft">{step.detail}</span>
+                </span>
+                <span className="min-h-6 font-semibold text-lake tabular-nums">
+                  {overview ? step.numbers(overview) : ""}
+                </span>
               </span>
-              <span className="col-span-2 min-h-6 self-end font-semibold text-lake tabular-nums">
-                {overview ? step.numbers(overview) : ""}
-              </span>
+              <Icon name="next" className="h-6 w-6 text-lake" />
             </Link>
           </li>
         ))}

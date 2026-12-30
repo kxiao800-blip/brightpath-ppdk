@@ -26,7 +26,7 @@ const LEVEL_STYLES: Record<StudentReport["totals"]["level"], { dot: string; labe
   red: { dot: "bg-clay", label: "Needs attention" },
   yellow: { dot: "bg-sun", label: "Getting there" },
   green: { dot: "bg-leaf", label: "On track" },
-  none: { dot: "bg-[#9db3b9]", label: "Nothing assigned" },
+  none: { dot: "bg-[#8fa3a5]", label: "Nothing assigned" },
 };
 
 function formatDate(iso: string | null): string {

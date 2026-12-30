@@ -37,6 +37,7 @@ import { Hand, Icon, PlayIcon, Star, type IconName } from "../../../components/i
 import LibraryBackdrop from "../../../components/library-backdrop";
 import MorphButton from "../../../components/morph-button";
 import PathProgress from "../../../components/path-progress";
+import Scenery from "../../../components/scenery";
 import { BackButton, PageLoading } from "../../../components/student-header";
 import Swatch from "../../../components/swatch";
 import { useLive } from "../../../components/sync-status";
@@ -45,11 +46,11 @@ registerBuiltInEngines();
 
 /** How long a right answer stays on screen before the next question. */
 const CELEBRATE_MS = 1300;
-const SPARKS = Array.from({ length: 8 }, (_, index) => {
-  const angle = (index / 8) * Math.PI * 2;
+const SPARKS = Array.from({ length: 5 }, (_, index) => {
+  const angle = (index / 5 - 0.25) * Math.PI * 2;
   return { "--dx": `${Math.round(Math.cos(angle) * 120)}px`, "--dy": `${Math.round(Math.sin(angle) * 100)}px` };
 });
-const PETALS = ["#ffc640", "#8cc9a8", "#8fbcd6", "#e6a6bf", "#b9a4da"];
+const PETALS = ["#f3c766", "#8fb9a0", "#93b7c4"];
 
 /** The first line of help, in words an adult can read out loud. */
 const TASK: Record<string, { icon: IconName; text: string; hint: string }> = {
@@ -422,7 +423,7 @@ export default function ActivityPlayerPage() {
   const task = TASK[view.kind === "puzzle-board" ? "puzzle" : (view.promptMode ?? "image")];
 
   return (
-    <main className="bp-page bp-player bp-scenic flex flex-col gap-4 px-4 py-4 sm:px-8 sm:py-6">
+    <main className="bp-page bp-player flex flex-col gap-4 px-4 py-4 sm:px-8 sm:py-6">
       <LibraryBackdrop quiet />
       <p className="sr-only" role="status" aria-live="polite">
         {result
@@ -450,7 +451,7 @@ export default function ActivityPlayerPage() {
               the eye always knows where to look and nothing on the page jumps. */}
           <p
             key={praised ? "praise" : `hint-${hintLevel}`}
-            className={`bp-instruction mx-auto flex min-h-14 items-center gap-3 rounded-full px-6 text-center text-xl font-semibold ${
+            className={`bp-instruction mx-auto flex min-h-16 items-center gap-3 rounded-full px-8 text-center text-xl font-semibold ${
               praised ? "bg-leaf text-white" : hintLevel > 0 ? "bg-sun" : "bg-white text-lake-deep"
             }`}
           >
@@ -476,7 +477,7 @@ export default function ActivityPlayerPage() {
           ) : (
             <div
               key={index}
-              className="bp-question mx-auto flex w-full max-w-4xl flex-1 flex-col justify-center gap-6"
+              className="bp-question mx-auto flex w-full max-w-4xl flex-1 flex-col justify-center gap-6 sm:gap-8"
             >
               {/* The question: a picture, a colour, objects to count or a sound. */}
               <section
@@ -661,14 +662,15 @@ export default function ActivityPlayerPage() {
 
       {result && (
         <div className="bp-overlay bp-completion fixed inset-0 z-20 flex items-center justify-center overflow-y-auto p-4">
+          <Scenery />
           <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden>
-            {Array.from({ length: 14 }).map((_, petal) => (
+            {Array.from({ length: 6 }).map((_, petal) => (
               <span
                 key={petal}
                 className="bp-petal absolute top-0 h-5 w-5 rounded-full rounded-tl-none"
                 style={
                   {
-                    left: `${(petal * 37 + 6) % 100}%`,
+                    left: `${(petal * 17 + 6) % 100}%`,
                     backgroundColor: PETALS[petal % PETALS.length],
                     "--i": petal,
                   } as CSSProperties
@@ -747,7 +749,7 @@ export default function ActivityPlayerPage() {
               <button
                 type="button"
                 onClick={replay}
-                className="bp-press flex min-h-20 flex-1 items-center justify-center gap-3 rounded-full bg-lake-wash text-2xl font-semibold text-lake-deep [--edge:#b3d3da]"
+                className="bp-press flex min-h-20 flex-1 items-center justify-center gap-3 rounded-full bg-lake-wash text-2xl font-semibold text-lake-deep [--edge:#b3cbc8]"
               >
                 <Icon name="again" className="h-8 w-8" /> Again
               </button>
@@ -765,7 +767,7 @@ function SpeakButton({ label, onClick }: { label: string; onClick: () => void })
       type="button"
       onClick={onClick}
       aria-label={label}
-      className="absolute right-2 top-2 flex h-14 w-14 items-center justify-center rounded-full bg-lake-wash text-lake transition-transform active:scale-90"
+      className="absolute right-2 top-2 flex h-16 w-16 items-center justify-center rounded-full bg-lake-wash text-lake transition-transform active:scale-90"
     >
       <Icon name="speaker" className="h-8 w-8" />
     </button>

@@ -93,7 +93,7 @@ export default function TeacherDashboardLayout({
     <div className="bp-page bp-staff lg:grid lg:grid-cols-[16rem_minmax(0,1fr)]">
       <aside className="bp-rail z-30 flex flex-col gap-3 bg-white px-4 py-3 max-lg:sticky max-lg:top-0 max-lg:border-b max-lg:border-line lg:sticky lg:top-0 lg:h-dvh lg:gap-8 lg:border-r lg:border-line lg:px-5 lg:py-6">
         <div className="flex items-center justify-between gap-3">
-          <USMBrand />
+          <USMBrand onWhite />
           <button type="button" onClick={signOut} className="bp-btn bp-btn-quiet lg:hidden">
             <Icon name="signOut" className="h-5 w-5" /> Sign out
           </button>
@@ -127,7 +127,7 @@ export default function TeacherDashboardLayout({
 
         <div className="mt-auto hidden flex-col gap-3 border-t border-line pt-5 lg:flex">
           <div className="flex items-center gap-3">
-            <span className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-full bg-sun font-semibold">
+            <span className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-full bg-lake-wash font-semibold text-lake-deep">
               {staff.user.photoUrl ? (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img src={staff.user.photoUrl} alt="" className="h-full w-full object-cover" />

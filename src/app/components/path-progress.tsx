@@ -3,7 +3,7 @@ import { Star } from "./icons";
 
 /**
  * Progress a child can see without reading or counting: their own picture
- * walks over stepping stones towards a star.
+ * walks over stepping stones towards a star, like the path in the valley.
  */
 export default function PathProgress({
   done,
@@ -24,7 +24,7 @@ export default function PathProgress({
       role="img"
       aria-label={`Question ${Math.min(done + 1, total)} of ${total}`}
     >
-      <span className="absolute inset-x-0 top-1/2 h-3 -translate-y-1/2 overflow-hidden rounded-full bg-line">
+      <span className="absolute inset-x-0 top-1/2 h-3 -translate-y-1/2 overflow-hidden rounded-full bg-sand">
         <span
           className="block h-full origin-left rounded-full bg-lake transition-transform duration-500 ease-out"
           style={{ transform: `scaleX(${position / 100})` }}
@@ -34,7 +34,7 @@ export default function PathProgress({
         <span
           key={index}
           className={`bp-stone absolute top-1/2 h-6 w-6 -translate-x-1/2 -translate-y-1/2 rounded-full border-4 transition-colors duration-300 ${
-            index < done ? "border-lake bg-white" : "border-line bg-white"
+            index < done ? "border-lake bg-white" : "border-sand bg-white"
           }`}
           style={{ left: `${(index / total) * 100}%` }}
         />

@@ -73,7 +73,7 @@ export default function TeacherLoginPage() {
           void submit();
         }}
       >
-        <USMBrand />
+        <USMBrand onWhite />
         <div>
           <h1 className="text-3xl font-bold">Teacher sign in</h1>
           <p className="mt-1 text-soft">For PPDK staff accounts only.</p>

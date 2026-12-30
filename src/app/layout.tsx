@@ -10,6 +10,7 @@ export const metadata: Metadata = {
     "Accessible digital learning platform for special needs children at PPDK USM",
   manifest: "/manifest.webmanifest",
   applicationName: "BrightPath PPDK",
+  icons: { icon: "/icons/icon.svg", apple: "/icons/icon-maskable-512.png" },
 };
 
 export const viewport: Viewport = {

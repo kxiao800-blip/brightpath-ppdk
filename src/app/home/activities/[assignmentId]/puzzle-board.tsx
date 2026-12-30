@@ -134,7 +134,7 @@ export function PuzzleBoard({
                     ? ""
                     : selected || drag
                       ? "border-4 border-dashed border-lake bg-white"
-                      : "border-4 border-dashed border-[#a9cdd4] bg-white/60"
+                      : "border-4 border-dashed border-[#9dbab9] bg-white/60"
                 } ${hinted ? "bp-hint z-10" : ""}`}
               >
                 {slot.pieceId ? (

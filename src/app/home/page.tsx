@@ -40,12 +40,12 @@ export default function HomePage() {
         <LeaveTablet studentName={displayName} />
       </div>
 
-      <div className="relative mx-auto flex w-full max-w-4xl flex-1 flex-col justify-center gap-7 py-8 sm:pb-[11vh]">
+      <div className="relative mx-auto flex w-full max-w-4xl flex-1 flex-col justify-center gap-7 py-8 sm:pb-[14vh]">
         <div className="bp-rise flex items-center justify-center gap-4">
-          <span className="flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-full border-4 border-white bg-sun-wash text-6xl">
+          <span className="flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-full border-4 border-white bg-lake-wash text-6xl">
             <AvatarPhoto avatar={avatar} photoUrl={photoUrl} />
           </span>
-          <h1 className="min-w-0 truncate text-4xl font-bold tracking-tight sm:text-5xl">Hi, {displayName}!</h1>
+          <h1 className="min-w-0 truncate pb-2 text-4xl font-bold tracking-tight sm:text-5xl">Hi, {displayName}!</h1>
         </div>
 
         <div className="bp-home-choices grid gap-5 sm:grid-cols-[3fr_2fr] sm:gap-7">
@@ -53,9 +53,9 @@ export default function HomePage() {
             type="button"
             onClick={() => router.push("/home/activities")}
             aria-label="Open my activities"
-            className="bp-press bp-play flex min-h-40 sm:min-h-64 flex-col items-center justify-center gap-5 rounded-[2.5rem] bg-lake p-8 text-white [--edge:var(--color-lake-deep)]"
+            className="bp-press bp-play flex min-h-40 sm:min-h-64 flex-col items-center justify-center gap-5 rounded-[2.5rem] bg-lake p-8 [--edge:var(--color-lake-deep)]"
           >
-            <span className="flex h-28 w-28 items-center justify-center rounded-full bg-white text-lake">
+            <span className="flex h-32 w-32 items-center justify-center rounded-full bg-white text-lake">
               <PlayIcon className="h-16 w-16" />
             </span>
             <span className="text-4xl font-bold">Play</span>

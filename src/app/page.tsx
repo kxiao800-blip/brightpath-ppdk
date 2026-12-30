@@ -97,7 +97,7 @@ export default function LoginPage() {
               onClick={() => router.push("/home")}
               aria-hidden
               tabIndex={-1}
-              className="bp-pop bp-breathe flex h-56 w-56 items-center justify-center rounded-full border-8 border-white bg-sun-wash text-[7.5rem] leading-none sm:h-64 sm:w-64"
+              className="bp-pop bp-breathe flex h-56 w-56 items-center justify-center rounded-full border-8 border-white bg-lake-wash text-[7.5rem] leading-none sm:h-64 sm:w-64"
             >
               <span className="flex h-full w-full items-center justify-center overflow-hidden rounded-full">
                 <AvatarPhoto avatar={session.student.avatar} photoUrl={session.student.photoUrl} />

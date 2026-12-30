@@ -1,54 +1,75 @@
 @import "tailwindcss";
 
 /* ------------------------------------------------------------------ */
-/* BrightPath design system                                             */
+/* BrightPath design system: one quiet valley                           */
 /*                                                                      */
-/* One idea everywhere: a path with stepping stones that leads to a     */
-/* star. Built for children who are easily overloaded:                  */
-/*  - quiet, flat backgrounds; colour is kept for things that matter    */
-/*  - one clear next step per screen, marked by the slow "breathe" ring  */
-/*  - buttons look and behave like real buttons (they have an edge and  */
-/*    sink when pressed), at least 64px high for children               */
-/*  - motion only guides, answers or celebrates, and stops completely   */
-/*    when the tablet asks for reduced motion                           */
-/*  - Lexend, a typeface drawn to be easy to read, bundled for offline   */
+/* Every page is the same valley with a path of stepping stones that    */
+/* leads to a star. The more a child has to concentrate, the less of    */
+/* the valley is drawn:                                                 */
+/*   welcome, home, finished  hills, trees and the stone path           */
+/*   choosing an activity     pale hills and clouds                     */
+/*   answering a question     two faint hills, nothing else             */
+/*                                                                      */
+/* Rules that keep it calm for children who are easily overloaded:      */
+/*  - muted greens and blues, flat colour, no pure white, no gradients  */
+/*    behind text                                                       */
+/*  - honey yellow means exactly two things: "tap here" and "a star"    */
+/*  - scenery never moves; motion only answers a tap, guides once, or   */
+/*    celebrates, and stops when the tablet asks for reduced motion     */
+/*  - brightness stays level from page to page, with no sudden dark     */
+/*    screens                                                           */
+/*  - child buttons have an edge, sink when pressed and are at least    */
+/*    64px on tablets                                                   */
+/*  - Lexend, a typeface drawn to be easy to read, bundled for offline  */
 /* ------------------------------------------------------------------ */
 @theme {
   --font-sans: "Lexend Variable", "Segoe UI", system-ui, -apple-system, "Noto Sans", sans-serif;
 
-  --color-mist: #f1f7fa;
-  --color-ink: #18394d;
-  --color-soft: #4a646d;
-  --color-line: #cfe0e2;
+  --color-white: #fbfdfa;
+  --color-mist: #edf4f1;
+  --color-ink: #1f3a44;
+  --color-soft: #48616a;
+  --color-line: #cbdcd8;
 
   --color-lake: #0f6b80;
   --color-lake-deep: #0a4d5d;
-  --color-lake-wash: #dceef1;
+  --color-lake-wash: #dbebea;
 
-  --color-sun: #ffc640;
-  --color-sun-deep: #d3951a;
-  --color-sun-wash: #fff3d3;
+  --color-sun: #f3c766;
+  --color-sun-deep: #b5842a;
+  --color-sun-wash: #faf0d6;
 
-  --color-leaf: #2b7f53;
-  --color-leaf-deep: #1d5f3c;
-  --color-leaf-wash: #dcf1e5;
+  --color-leaf: #37775a;
+  --color-leaf-deep: #265a43;
+  --color-leaf-wash: #dcebe0;
 
-  --color-clay: #ad3f36;
-  --color-clay-wash: #fbe7e3;
+  --color-clay: #a0483e;
+  --color-clay-wash: #f5e4df;
 
-  --color-sand: #f1dcae;
+  --color-sand: #e6dcc0;
+
+  /* The university's purple: logo only. */
+  --color-usm: #4d2f7c;
+
+  /* The valley */
+  --color-sky: #d6ebf0;
+  --color-hill-far: #d2e8d9;
+  --color-hill-mid: #bbdcc4;
+  --color-hill-near: #a2ccad;
+  --color-tree: #7fb192;
+  --color-tree-deep: #5f967b;
 
   /* Learning areas */
-  --color-literacy: #2f68bd;
-  --color-literacy-wash: #e1ebfa;
-  --color-numeracy: #ad5a11;
-  --color-numeracy-wash: #fdeada;
-  --color-cognitive: #7049ab;
-  --color-cognitive-wash: #ede6f8;
-  --color-communication: #2b7f53;
-  --color-communication-wash: #dcf1e5;
-  --color-living: #b3416b;
-  --color-living-wash: #fbe4ec;
+  --color-literacy: #35609f;
+  --color-literacy-wash: #e2eaf4;
+  --color-numeracy: #8d5220;
+  --color-numeracy-wash: #f5e9dc;
+  --color-cognitive: #6a4f97;
+  --color-cognitive-wash: #eae6f3;
+  --color-communication: #2f6f54;
+  --color-communication-wash: #deebe2;
+  --color-living: #954463;
+  --color-living-wash: #f4e5ea;
 }
 
 html {
@@ -74,12 +95,13 @@ select:not(:disabled) {
 }
 
 :focus-visible {
-  outline: 4px solid var(--color-sun-deep);
+  /* Never yellow: that would look like the answer hint. */
+  outline: 4px solid var(--color-lake-deep);
   outline-offset: 3px;
 }
 
 ::selection {
-  background: #ffe39a;
+  background: var(--color-sun-wash);
   color: var(--color-ink);
 }
 
@@ -94,14 +116,14 @@ select:not(:disabled) {
 
 .bp-card {
   border-radius: 2rem;
-  background: #ffffff;
-  box-shadow: 0 4px 0 #cde3e9, 0 14px 44px #16597710;
+  background: var(--color-white);
+  box-shadow: 0 4px 0 var(--color-line);
 }
 
 /* Child-size button: a solid shape with an edge that sinks when pressed. */
 .bp-press {
   --edge: var(--color-line);
-  box-shadow: 0 6px 0 var(--edge), 0 12px 24px #12495d0d;
+  box-shadow: 0 6px 0 var(--edge);
   transition:
     translate 0.14s ease-out,
     transform 0.12s ease-out,
@@ -121,7 +143,7 @@ select:not(:disabled) {
 /* Staff surfaces and controls: same family, smaller and flatter. -------- */
 .bp-panel {
   border-radius: 1.25rem;
-  background: #ffffff;
+  background: var(--color-white);
   border: 1px solid var(--color-line);
 }
 
@@ -143,7 +165,7 @@ select:not(:disabled) {
 }
 
 .bp-btn:hover:not(:disabled) {
-  background: #cbe4e9;
+  background: #c9dfde;
 }
 
 .bp-btn:active:not(:disabled) {
@@ -169,7 +191,7 @@ select:not(:disabled) {
 }
 
 .bp-btn-danger:hover:not(:disabled) {
-  background: #f6d6cf;
+  background: #efd5ce;
 }
 
 .bp-btn-quiet {
@@ -180,8 +202,8 @@ select:not(:disabled) {
   width: 100%;
   min-height: 3rem;
   border-radius: 0.875rem;
-  border: 2px solid #b4ccd0;
-  background: #ffffff;
+  border: 2px solid #728e91;
+  background: var(--color-white);
   padding: 0.5rem 0.875rem;
   font-size: 1rem;
   font-weight: 400;
@@ -190,7 +212,7 @@ select:not(:disabled) {
 }
 
 .bp-field::placeholder {
-  color: #6d858d;
+  color: #5b7279;
 }
 
 .bp-field:focus {
@@ -216,7 +238,7 @@ select:not(:disabled) {
 
 .bp-note-error {
   background: var(--color-clay-wash);
-  color: #8a2f27;
+  color: #83372f;
 }
 
 .bp-note-ok {
@@ -287,11 +309,11 @@ select:not(:disabled) {
 
 @keyframes bp-breathe {
   0% {
-    box-shadow: 0 0 0 0 rgba(255, 198, 64, 0.85);
+    box-shadow: 0 0 0 0 rgba(243, 199, 102, 0.85);
   }
   70%,
   100% {
-    box-shadow: 0 0 0 22px rgba(255, 198, 64, 0);
+    box-shadow: 0 0 0 22px rgba(243, 199, 102, 0);
   }
 }
 
@@ -312,7 +334,7 @@ select:not(:disabled) {
     box-shadow: 0 0 0 6px var(--color-sun);
   }
   50% {
-    box-shadow: 0 0 0 13px rgba(255, 198, 64, 0.55);
+    box-shadow: 0 0 0 13px rgba(243, 199, 102, 0.55);
   }
 }
 
@@ -389,88 +411,54 @@ select:not(:disabled) {
   }
 }
 
-/* Welcome and home */
-.bp-landscape {
-  background: linear-gradient(#cbeeff, #eaf9ff 42%, #fffbe5 80%);
-}
-
-.bp-sky, .bp-hills {
-  position: absolute;
-  width: 100%;
-  left: 0;
-}
-
-.bp-sky { top: 0; height: 67%; }
-.bp-hills { bottom: 0; height: min(49%, 39vw); }
+/* The valley ------------------------------------------------------------ */
+.bp-landscape { background: linear-gradient(var(--color-sky), var(--color-mist) 60%); }
+.bp-hills { position: absolute; inset: auto 0 0; width: 100%; height: 44%; }
+.bp-stones { position: absolute; bottom: 0; left: 50%; height: 40%; translate: -50% 0; }
+.bp-tree { position: absolute; bottom: 11%; height: min(30%, 27vw); }
 
 .bp-entry { padding-block: 1.5rem max(4rem, 13svh); }
-.bp-welcome-art { width: min(19rem, 34svh, 69vw); }
+.bp-welcome-art { width: min(17rem, 32svh, 64vw); }
 .bp-welcome-title {
   margin-top: 1.25rem;
-  font-size: clamp(2.35rem, 4.2vw, 4.15rem);
-  line-height: 1.1;
-  letter-spacing: -.045em;
-  font-weight: 800;
+  font-size: clamp(2.2rem, 4vw, 3.75rem);
+  line-height: 1.12;
+  letter-spacing: -.025em;
+  font-weight: 700;
   text-wrap: balance;
-  color: #153e55;
 }
 .bp-glass, .bp-status {
-  background-color: #ffffffed;
-  box-shadow: 0 3px 0 #20778619, 0 7px 24px #216f8010;
-  transition: translate 160ms ease, background-color 160ms ease;
+  background-color: var(--color-white);
+  box-shadow: 0 3px 0 var(--color-line);
+  transition: background-color 160ms ease;
 }
+.bp-login { box-shadow: 0 4px 0 var(--color-line); }
 
-.bp-login { box-shadow: 0 20px 65px #1b59651a, 0 4px 0 #d4e7ec; }
-.bp-play, .bp-trophy, .bp-feature, .bp-stars {
-  position: relative;
-  isolation: isolate;
-  overflow: hidden;
+/* Hills in two flat tones of the lake colour, for the one main panel on a page. */
+.bp-play, .bp-feature, .bp-staff-welcome {
+  color: var(--color-white);
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 800 200' preserveAspectRatio='none'%3E%3Cpath d='M0 90Q150 10 340 80T800 40V200H0Z' fill='%230d6276'/%3E%3Cpath d='M0 150Q240 70 480 140T800 120V200H0Z' fill='%230b586a'/%3E%3C/svg%3E")
+    bottom / 100% 62% no-repeat var(--color-lake);
 }
-.bp-play {
-  background: linear-gradient(140deg, #129699, #0a6a86 75%);
-}
-.bp-play::before, .bp-feature::before, .bp-stars::before {
-  content: "";
-  pointer-events: none;
-  position: absolute;
-  z-index: -1;
-  width: 48%;
-  aspect-ratio: 1;
-  border-radius: 50%;
-  top: -35%;
-  right: -20%;
-  box-shadow: 0 0 0 36px #ffffff18, 0 0 0 72px #ffffff12, 0 0 0 108px #ffffff0f;
-}
+.bp-feature { box-shadow: 0 4px 0 var(--color-lake-deep); }
+.bp-feature > :first-child { border: 5px solid var(--color-white); }
+.bp-trophy { background: var(--color-sun-wash); }
+.bp-stars { background: var(--color-sun-wash); box-shadow: 0 4px 0 var(--color-sand); }
 
-.bp-play > :first-child {
-  box-shadow: 0 7px 0 #09496344, 0 0 0 12px #ffffff20;
-}
-.bp-trophy { background: linear-gradient(#fff5cd, #fffef7); }
-.bp-trophy > svg, .bp-stars > svg { filter: drop-shadow(0 5px 0 #e6942440); }
-.bp-library, .bp-player {
-  background: linear-gradient(#e1f4fb, #f5fbfa 36rem);
-}
-/* Activity list and questions: still scenery that stays put while cards scroll. */
-.bp-scenic { isolation: isolate; background: #e4f4fa; }
+/* Pages where a child chooses or answers: scenery stays put behind the cards. */
+.bp-library, .bp-player { isolation: isolate; background: var(--color-mist); }
 .bp-backdrop {
   position: fixed;
   inset: 0;
   z-index: -1;
   overflow: hidden;
   pointer-events: none;
-  background: linear-gradient(#d3edf8, #eef8fa 65%);
+  background: linear-gradient(var(--color-sky), var(--color-mist) 65%);
 }
 .bp-student-heading > :last-child {
-  border: 3px solid white;
-  box-shadow: 0 3px 12px #23687b17;
+  border: 3px solid var(--color-white);
 }
-.bp-feature {
-  color: white;
-  background: linear-gradient(115deg, #146580, #10878b);
-  box-shadow: 0 8px 24px #126c861a;
-}
-.bp-feature > :first-child { border: 5px solid #ffffff9c; }
-.bp-stars { background: linear-gradient(115deg,#ffe39a,#fff5cc 60%,#ffd970); }
 .bp-tile { border-radius: 1.6rem; overflow-wrap: anywhere; }
 .bp-tile > :first-child { transition: transform 200ms ease; }
 .bp-tile img { border-radius: 1.25rem; }
@@ -480,29 +468,28 @@ select:not(:disabled) {
 .bp-tile { animation-delay: calc(min(var(--i, 0), 5) * 35ms); }
 .bp-library[data-restored] :is(.bp-tile, .bp-feature) { animation: none; }
 .bp-home-choices > :last-child { animation-delay: 65ms; }
-.bp-instruction { box-shadow: 0 2px 4px #165e720c; }
 .bp-prompt {
-  border: 3px solid #bde4ed;
-  box-shadow: 0 5px 0 #bde4ed, 0 10px 32px #0c607510;
+  border: 3px solid var(--color-line);
+  box-shadow: 0 4px 0 var(--color-line);
 }
 .bp-answers > div { min-width: 0; }
 .bp-answers .bp-press { height: 100%; }
-.bp-answers .bp-press.border-leaf { --edge: #86c8a2; background-color: #f1fff7; }
+.bp-answers .bp-press.border-leaf { --edge: #9fc4ae; background-color: var(--color-leaf-wash); }
 .bp-player .bp-press { overflow-wrap: anywhere; }
 .bp-puzzle [data-puzzle-slot] { transition: background-color .15s, border-color .15s; }
 .bp-puzzle [data-hovered] { border-style: solid; border-color: var(--color-lake); background: var(--color-sun-wash); }
-.bp-puzzle [aria-pressed] { box-shadow: 0 4px 0 #aacdd6; }
+.bp-puzzle [aria-pressed] { box-shadow: 0 4px 0 #b3cbc8; }
 .bp-puzzle [aria-pressed="true"] { box-shadow: 0 0 0 6px var(--color-lake); }
 .bp-path { container-type: inline-size; }
 .bp-path .bp-stone { width: clamp(14px, 3cqw, 24px); height: auto; aspect-ratio: 1; }
-@container (width < 300px) {
-  .bp-path:has(.bp-stone:nth-child(14)) .bp-stone { display: none; }
-}
-.bp-completion {
-  background:
-    radial-gradient(circle at 16% 18%, #ffffff0c 0 7rem, #ffffff07 7rem 11rem, transparent 11rem),
-    radial-gradient(circle at 90% 90%, #ffffff10 0 10rem, #ffffff08 10rem 15rem, transparent 15rem),
-    linear-gradient(130deg, #165876, #087f84);
+/* A long row of stones is noise: past ten, the filling path says enough. */
+.bp-path:has(.bp-stone:nth-child(12)) .bp-stone { display: none; }
+/* Photos keep their white paper from showing against the softer cards. */
+.bp-prompt img, .bp-answers img { mix-blend-mode: multiply; }
+.bp-completion { background: var(--color-mist); }
+/* Keep pictures clear of the speaker button when three answers share a narrow row. */
+@media (min-width: 640px) and (max-width: 1023px) {
+  .bp-answers > .bp-has-speech > .bp-press { padding-top: 4.25rem; }
 }
 .bp-count { padding-inline: 1rem; gap: .5rem; }
 .bp-count img { width: min(5rem, calc((100% - 2rem) / 5)); height: auto; aspect-ratio: 1; }
@@ -525,29 +512,10 @@ select:not(:disabled) {
 }
 
 @media (hover: hover) {
-  .bp-press:hover:not(:disabled):not(:active), .bp-glass:hover { translate: 0 -3px; }
-  .bp-tile:hover > :first-child { transform: scale(1.04); }
-  .bp-morph:hover { filter: brightness(1.06); }
+  .bp-press:hover:not(:disabled):not(:active) { translate: 0 -2px; }
+  .bp-glass:hover { background-color: var(--color-lake-wash); }
 }
 
-.bp-mascot { transform-origin: 50% 70%; animation: bp-float 4.8s ease-in-out 2; }
-.bp-eyes { transform-origin: 50% 100px; animation: bp-blink 5.5s linear 2; }
-.bp-twinkle { animation: bp-twinkle 2.3s ease-in-out 3; }
-.bp-cloud { animation: bp-drift 14s ease-in-out alternate 2; }
-
-@keyframes bp-float {
-  0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(-7px) rotate(-3deg); }
-}
-@keyframes bp-blink {
-  0%, 63%, 67%, 100% { transform: scaleY(1); }
-  65% { transform: scaleY(.08); }
-}
-@keyframes bp-twinkle {
-  0%, 100% { opacity: 1; }
-  50% { opacity: .45; }
-}
-@keyframes bp-drift { to { transform: translateX(22px); } }
 @keyframes bp-fade { from { opacity: 0; } }
 @keyframes bp-spin { to { transform: rotate(360deg); } }
 @keyframes bp-arrive {
@@ -556,14 +524,15 @@ select:not(:disabled) {
 }
 
 @media (max-width: 639px) {
-  .bp-sky { height: 34%; width: 120%; left: -10%; top: 7%; }
-  .bp-hills { height: min(32%, 55vw); width: 110%; left: -5%; }
+  .bp-hills { height: 30%; }
+  .bp-stones { height: 24%; }
+  .bp-tree { bottom: 9%; height: 17%; }
   .bp-welcome-title { max-width: 12em; }
   .bp-entry { padding-block: 1rem 15svh; }
   .bp-morph { font-size: 1.125rem; gap: .5rem; padding-inline: 1rem; }
   .bp-glass, .bp-status { padding-inline: .875rem; }
   .bp-home-choices > button { flex-direction: row; padding: 1.25rem; border-radius: 1.75rem; }
-  .bp-play > :first-child { width: 4.5rem; height: 4.5rem; }
+  .bp-play > :first-child { width: 5rem; height: 5rem; }
   .bp-trophy > svg { width: 3.5rem; }
   .bp-trophy > span { font-size: 1.25rem; }
   .bp-trophy > span:first-of-type { font-size: 2.1rem; }
@@ -587,8 +556,8 @@ select:not(:disabled) {
   }
   .bp-answers .bp-press > .capitalize { font-size: 1.05rem; }
   .bp-answers > :nth-child(3):last-child { grid-column: span 2; width: calc(50% - .4375rem); justify-self: center; }
-  .bp-answers > .bp-has-speech > .bp-press { padding-top: 2.75rem; }
-  .bp-answers button + button { width: 2.75rem; height: 2.75rem; right: 2px; top: 2px; }
+  .bp-answers > .bp-has-speech > .bp-press { padding-top: 3.25rem; }
+  .bp-answers button + button { width: 3.25rem; height: 3.25rem; right: 2px; top: 2px; }
   .bp-answers button + button svg { width: 1.5rem; height: 1.5rem; }
   .bp-puzzle [aria-pressed] { width: 22vw; height: 22vw; }
 }
@@ -606,7 +575,7 @@ select:not(:disabled) {
 }
 
 .bp-filters button {
-  border: 2px solid #d8e9ee;
+  border: 2px solid var(--color-line);
   transition: background-color .15s, color .15s, scale .15s, border-color .15s;
 }
 .bp-filters button:hover { border-color: var(--color-lake); }
@@ -625,47 +594,41 @@ select:not(:disabled) {
 }
 
 /* Staff workspace */
-.bp-staff { background: linear-gradient(145deg, #e9f4f7, #f6f9fb 42rem); }
-.bp-rail { box-shadow: 0 3px 20px #173a5208; }
 .bp-nav { padding-block: .5rem; padding-inline: .5rem; margin: -.5rem; }
 .bp-nav a[aria-current] {
-  background: linear-gradient(110deg, #116681, #0a7980);
-  box-shadow: 0 3px 7px #14627c21;
+  background: var(--color-lake);
 }
 .bp-nav svg, .bp-step-icon { transition: transform .2s ease; }
 .bp-workspace { animation: bp-fade .2s ease-out; }
-.bp-workspace h1 { letter-spacing: -.035em; text-wrap: balance; }
+.bp-workspace h1 { letter-spacing: -.02em; text-wrap: balance; }
 .bp-staff .bp-field { min-width: 0; transition: border-color .15s, outline-color .15s; }
 .bp-staff .bp-field:focus { outline-color: #0f6b8038; }
-.bp-staff .bp-btn-primary { box-shadow: 0 3px 6px #17566e19; }
-.bp-staff .bp-panel, .bp-report { box-shadow: 0 4px 14px #214c6208; }
-.bp-staff-welcome {
-  background:
-    radial-gradient(circle at 88% 40%, #ffffff17 0 6rem, #ffffff0f 6rem 9rem, #ffffff09 9rem 12rem, transparent 12rem),
-    linear-gradient(110deg, #135272, #0b8483);
+/* A teacher's week, drawn as the same stone path the children follow. */
+.bp-overview li { position: relative; }
+.bp-overview li:not(:last-child)::before {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  left: 3.125rem;
+  top: calc(50% + 1.75rem);
+  height: calc(100% - 3.5rem);
+  width: .5rem;
+  translate: -50% 0;
+  border-radius: 1rem;
+  background: var(--color-sand);
 }
-.bp-overview li { animation: bp-arrive .32s ease-out backwards; }
-.bp-overview li:nth-child(2) { animation-delay: 45ms; }
-.bp-overview li:nth-child(3) { animation-delay: 90ms; }
-.bp-overview li:nth-child(4) { animation-delay: 135ms; }
-.bp-overview li:first-child .bp-step-icon { color: var(--color-literacy); background: var(--color-literacy-wash); }
-.bp-overview li:nth-child(2) .bp-step-icon { color: var(--color-cognitive); background: var(--color-cognitive-wash); }
-.bp-overview li:nth-child(3) .bp-step-icon { color: var(--color-numeracy); background: var(--color-numeracy-wash); }
-.bp-overview li:last-child .bp-step-icon { color: var(--color-leaf); background: var(--color-leaf-wash); }
 .bp-staff a.bp-panel, .bp-report, .bp-packs > div {
   transition: box-shadow .18s, border-color .18s, translate .18s;
 }
 .bp-choice-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); }
 .bp-choice-grid button:active, .bp-staff [role="radio"]:active { transform: scale(.98); }
-.bp-choice-grid [aria-pressed="true"] { box-shadow: 0 3px 8px #145d7514; }
 .bp-meter { transform-origin: left; animation: bp-fill .5s ease-out; }
 @keyframes bp-fill { from { transform: scaleX(0); } }
 @media (hover: hover) {
   .bp-staff a.bp-panel:hover, .bp-report:hover {
-    box-shadow: 0 8px 20px #184b6014;
-    translate: 0 -2px;
+    border-color: #8fb3b0;
   }
-  .bp-packs > div:focus-within, .bp-staff a.bp-panel:hover { border-color: #91bec8; }
+  .bp-packs > div:focus-within, .bp-staff a.bp-panel:hover { border-color: #8fb3b0; }
   .bp-nav a:hover svg, .bp-overview a:hover .bp-step-icon { transform: scale(1.08); }
 }
 @media (max-width: 1023px) {
@@ -703,7 +666,6 @@ select:not(:disabled) {
 }
 .bp-task-card img { width: min(16rem, 32svh); height: min(10rem, 20svh); object-fit: contain; }
 .bp-prompt:has(.bp-task-card) { padding: .75rem; }
-.bp-prompt:has(.bp-task-card) > button { width: 3rem; height: 3rem; }
 .bp-prompt:has(button[aria-label="Play the word"] + p) button { width: 7rem; height: 7rem; }
 .bp-prompt:has(button[aria-label="Play the word"] + p) button svg { width: 4rem; }
 @media (max-width: 639px) {

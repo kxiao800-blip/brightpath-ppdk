@@ -138,7 +138,7 @@ export default function BindPage() {
                   index === activeIndex
                     ? "bg-lake text-white"
                     : index < activeIndex
-                      ? "bg-sun"
+                      ? "bg-leaf-wash text-leaf-deep"
                       : "bg-white text-soft"
                 }`}
               >

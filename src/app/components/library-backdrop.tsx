@@ -1,5 +1,5 @@
 /**
- * Quiet scenery behind the child's activity pages: pale clouds and soft hills.
+ * The valley, drawn paler, behind the child's activity pages.
  * It stays still, sits behind everything and uses low contrast on purpose,
  * so the cards remain the only thing asking for a child's attention.
  * Clouds need side margins, so they only show on wide screens.
@@ -23,20 +23,20 @@ export default function LibraryBackdrop({ quiet = false }: { quiet?: boolean }) 
       >
         {quiet ? (
           <>
-            <path d="M0 150Q260 50 620 140T1440 90V360H0Z" fill="#e2f2ee" />
-            <path d="M0 260Q380 170 800 245T1440 215V360H0Z" fill="#d6ece4" />
+            <path d="M0 150Q260 50 620 140T1440 90V360H0Z" fill="#dfeae4" />
+            <path d="M0 260Q380 170 800 245T1440 215V360H0Z" fill="#d3e3da" />
           </>
         ) : (
           <>
-            <path d="M0 150Q220 40 500 130T1010 110T1440 90V360H0Z" fill="#dff1ee" />
-            <g fill="#cbe6de">
+            <path d="M0 150Q220 40 500 130T1010 110T1440 90V360H0Z" fill="#dbe9e3" />
+            <g fill="#b9d2c4">
               <circle cx="92" cy="150" r="34" />
               <circle cx="140" cy="166" r="24" />
               <circle cx="1338" cy="136" r="36" />
               <circle cx="1288" cy="154" r="24" />
             </g>
-            <path d="M0 230Q260 130 620 220T1440 170V360H0Z" fill="#d3ebe2" />
-            <path d="M0 300Q380 220 800 290T1440 260V360H0Z" fill="#c6e4d8" />
+            <path d="M0 230Q260 130 620 220T1440 170V360H0Z" fill="#cadfd3" />
+            <path d="M0 300Q380 220 800 290T1440 260V360H0Z" fill="#bad4c5" />
           </>
         )}
       </svg>

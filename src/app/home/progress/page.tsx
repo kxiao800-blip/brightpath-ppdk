@@ -6,6 +6,7 @@ import { useStudentProgress } from "../use-student-progress";
 import ActivityPicture from "../../components/activity-picture";
 import { areaOf } from "../../components/category";
 import { Icon, Star, StarRow } from "../../components/icons";
+import LibraryBackdrop from "../../components/library-backdrop";
 import MorphButton from "../../components/morph-button";
 import StudentHeader, { OfflineNotice, PageLoading } from "../../components/student-header";
 
@@ -26,6 +27,7 @@ export default function ProgressPage() {
 
   return (
     <main className="bp-page bp-library px-4 py-6 sm:px-8">
+      <LibraryBackdrop />
       <div className="mx-auto flex w-full max-w-5xl flex-col gap-8">
         <StudentHeader
           title="My stars"
