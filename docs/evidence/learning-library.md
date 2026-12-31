@@ -2,15 +2,15 @@
 
 ## Scope and evidence
 
-The library has 38 activities and 232 question groups. The expansion adds 25 activities with 161 groups. Each new pack has 6-8 short questions. These counts describe the implementation and are not grading thresholds.
+The library has 80 activities with distinct covers and 484 question groups. The latest expansion adds 42 activities of six questions each. Each area fills two rows of eight cards when all presets are assigned.
 
 | Area | Packs | Questions | Try this |
 | --- | ---: | ---: | --- |
-| Literacy | 9 | 56 | Match uppercase to lowercase across four sets, then fill a missing vowel. |
-| Numeracy | 7 | 50 | Count to five, then ten. Use dots to add and crossed-out dots to subtract. |
-| Cognitive | 6 | 33 | Predict the next shape, classify a picture or pair related objects. |
-| Communication | 8 | 49 | Listen to a request. Ask for help, a break or less noise. |
-| Living and social skills | 8 | 44 | Choose a response while taking turns, preparing for school or washing hands. |
+| Literacy | 16 | 98 | Name fruit and instruments, find rhyming words and identify final letters. |
+| Numeracy | 16 | 104 | Count vegetables, double a number or read a clock. |
+| Cognitive | 16 | 93 | Recognise vegetables by name, match animals to homes and choose tools by use. |
+| Communication | 16 | 97 | Greet a teacher, join a game, ask for space or request clarification. |
+| Living and social skills | 16 | 92 | Choose groceries, take the bus, brush teeth or tidy a room. |
 
 ## Suggested demonstration
 
@@ -27,7 +27,7 @@ The library has 38 activities and 232 question groups. The expansion adds 25 act
 
 ## Updating an existing installation
 
-For an existing Oracle catalog, run `node --env-file=.env --require tsx/cjs scripts/expand-library.ts`. Do not seed an existing classroom.
+For an existing Oracle catalog, run `npm run db:expand` once the new gallery is available. The script skips existing preset titles. Teachers can then select the new packs in Assign. Do not seed an existing classroom.
 
 ## Verification on 24 December 2026
 

@@ -1,0 +1,4 @@
+Twemoji v16.0.1 graphics by Twitter and other contributors.
+Unmodified SVG files from https://github.com/jdecked/twemoji/tree/v16.0.1/assets/svg
+Creative Commons Attribution 4.0 International (CC BY 4.0)
+https://creativecommons.org/licenses/by/4.0/

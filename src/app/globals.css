@@ -608,9 +608,12 @@ select:not(:disabled) {
   --gap: clamp(10px, 1.8vmin, 22px);
   flex: 1; min-height: 0; display: flex; position: relative;
   gap: clamp(42px, 7vw, 96px);
-  touch-action: pan-y pinch-zoom;
+  /* Keep single-finger drags on the shelf even when they start diagonally. */
+  touch-action: pinch-zoom;
+  -webkit-touch-callout: none; -webkit-user-select: none;
   container-type: inline-size; user-select: none; cursor: grab;
 }
+.activity-track img { -webkit-user-drag: none; pointer-events: none; }
 .activity-track:active { cursor: grabbing; }
 .activity-sheet {
   --columns: 2;

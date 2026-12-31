@@ -11,6 +11,7 @@
     "typecheck": "tsc --noEmit",
     "db:setup": "tsx --env-file=.env scripts/db-setup.ts",
     "db:seed": "tsx --env-file=.env database/seed.ts",
+    "db:expand": "tsx --env-file=.env scripts/expand-library.ts",
     "test": "vitest run",
     "test:unit": "vitest run tests/unit",
     "test:integration": "vitest run tests/integration"

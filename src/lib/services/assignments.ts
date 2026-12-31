@@ -1,3 +1,4 @@
+import { presetCover } from "@/lib/activity-covers";
 import { repo, withTransaction } from "@/lib/repositories";
 import type { ServiceResult } from "@/lib/services/binding";
 import type { StaffActor } from "@/lib/services/class-access";
@@ -77,6 +78,7 @@ export async function listContentLibrary(): Promise<
       revision: activity.revision,
       questionCount: activity.items.filter((item) => item.kind === "PROMPT").length,
       coverImageUrl:
+        (activity.source === "PRESET" ? presetCover(activity.titleEn) : null) ??
         activity.items.find((item) => item.kind === "PROMPT" && item.imageUrl)
           ?.imageUrl ?? null,
       assignedCount: activity.assignments.length,

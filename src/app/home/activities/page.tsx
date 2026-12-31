@@ -98,7 +98,7 @@ function ActivityShelf({ activities, saved, open }: {
   const destination = useRef<number | null>(null);
   const drag = useRef<{
     id: number; x: number; left: number; lastX: number; time: number;
-    velocity: number; range: ReturnType<typeof swipeRange>;
+    velocity: number; moved: boolean; range: ReturnType<typeof swipeRange>;
   } | null>(null);
 
   useLayoutEffect(() => {
@@ -197,16 +197,20 @@ function ActivityShelf({ activities, saved, open }: {
           el.scrollTo({ left: el.scrollLeft, behavior: "instant" });
           drag.current = {
             id: event.pointerId, x: event.clientX, left: el.scrollLeft,
-            lastX: event.clientX, time: event.timeStamp, velocity: 0, range: swipeRange(el),
+            lastX: event.clientX, time: event.timeStamp, velocity: 0, moved: false, range: swipeRange(el),
           };
         }}
         onPointerMove={(event) => {
           const gesture = drag.current;
-          if (!gesture || gesture.id !== event.pointerId || !(event.buttons & 1)) return;
+          if (!gesture || gesture.id !== event.pointerId) return;
+          if (event.pointerType === "mouse" && !(event.buttons & 1)) return;
           const el = event.currentTarget;
           const delta = gesture.x - event.clientX;
-          if (Math.abs(delta) < 5 && !el.hasPointerCapture(event.pointerId)) return;
-          el.setPointerCapture(event.pointerId);
+          if (!gesture.moved) {
+            if (Math.abs(delta) < 7) return;
+            gesture.moved = true;
+            el.setPointerCapture(event.pointerId);
+          }
           gesture.velocity = (gesture.lastX - event.clientX) / Math.max(1, event.timeStamp - gesture.time);
           gesture.time = event.timeStamp;
           gesture.lastX = event.clientX;
@@ -217,7 +221,7 @@ function ActivityShelf({ activities, saved, open }: {
           if (!gesture || gesture.id !== event.pointerId) return;
           drag.current = null;
           const el = event.currentTarget;
-          if (!el.hasPointerCapture(event.pointerId)) return;
+          if (!gesture.moved) return;
           const { start, end, min, max, clamp } = gesture.range;
           const speed = event.pointerType === "touch" && event.timeStamp - gesture.time < 90 ? gesture.velocity : 0;
           const projected = clamp(el.scrollLeft + Math.max(-3, Math.min(3, speed)) * 110);
@@ -226,7 +230,9 @@ function ActivityShelf({ activities, saved, open }: {
             : Math.max(start, Math.min(end, projected));
           el.scrollTo({ left, behavior: reduced() ? "instant" : "smooth" });
         }}
-        onPointerCancel={() => { drag.current = null; }}
+        onPointerCancel={(event) => {
+          if (drag.current?.id === event.pointerId) drag.current = null;
+        }}
         onKeyDown={(event) => {
           if (event.key === "ArrowRight" || event.key === "ArrowLeft") {
             event.preventDefault();

@@ -30,7 +30,9 @@ A child can retry once for full credit. A second miss reveals the answer. The ch
 
 ## Learning library
 
-The [38 preset packs](docs/evidence/learning-library.md) contain **232 question groups**. Teachers choose what each child sees. The five activities are picture pairing, listen and pick, counting, jigsaw puzzles and colour matching. Children get spoken English prompts where the device supports them, hints and stars.
+The [80 preset packs](docs/evidence/learning-library.md) contain **484 question groups**, with 16 packs per learning area. Teachers choose what each child sees. The five activities are picture pairing, listen and pick, counting, jigsaw puzzles and colour matching. Children get spoken English prompts where the device supports them, hints and stars.
+
+To add missing expansion packs to an existing Oracle classroom, publish the bundled images first and run `npm run db:expand` against the intended database. This leaves existing assignments and edited activities unchanged.
 
 | Learning area | Packs | Questions | Example |
 | --- | ---: | ---: | --- |

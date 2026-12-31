@@ -401,8 +401,8 @@ export const CONTENT_PACKS: SeedPack[] = [
         options: [picCorrect("/gallery/bird.jpg", "bird", "burung"), pic("/gallery/butterfly.jpg", "butterfly", "kupu-kupu"), pic("/gallery/frog.jpg", "frog", "katak")],
       },
       {
-        promptEn: "rabbit",
-        promptMs: "arnab",
+        promptEn: "Which animal has long ears and hops?",
+        promptMs: "Haiwan manakah yang bertelinga panjang dan melompat?",
         options: [picCorrect("/gallery/rabbit.jpg", "rabbit", "arnab"), pic("/gallery/lion.jpg", "lion", "singa"), pic("/gallery/frog.jpg", "frog", "katak")],
       },
       {
@@ -421,8 +421,8 @@ export const CONTENT_PACKS: SeedPack[] = [
         options: [picCorrect("/gallery/dog.jpg", "dog", "anjing"), pic("/gallery/cat.jpg", "cat", "kucing"), pic("/gallery/fish.jpg", "fish", "ikan")],
       },
       {
-        promptEn: "lion",
-        promptMs: "singa",
+        promptEn: "Which animal is a big cat?",
+        promptMs: "Haiwan manakah daripada keluarga kucing besar?",
         options: [picCorrect("/gallery/lion.jpg", "lion", "singa"), pic("/gallery/elephant.jpg", "elephant", "gajah"), pic("/gallery/bird.jpg", "bird", "burung")],
       },
     ],

@@ -1,3 +1,4 @@
+import { presetCover } from "@/lib/activity-covers";
 import { repo } from "@/lib/repositories";
 import type { ServiceResult } from "@/lib/services/binding";
 import type {
@@ -27,6 +28,7 @@ export async function listStudentActivities(
         select: {
           id: true,
           titleEn: true,
+          source: true,
           titleMs: true,
           engineType: true,
           category: true,
@@ -54,7 +56,8 @@ export async function listStudentActivities(
       category: assignment.activity.category,
       revision: assignment.activity.revision,
       difficulty: assignment.difficulty as EngineDifficulty,
-      coverImageUrl: assignment.activity.items[0]?.imageUrl ?? null,
+      coverImageUrl: (assignment.activity.source === "PRESET" ? presetCover(assignment.activity.titleEn) : null)
+        ?? assignment.activity.items[0]?.imageUrl ?? null,
       bestStars: assignment.best?.bestStars ?? 0,
     })),
   };

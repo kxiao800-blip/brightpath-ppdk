@@ -1,4 +1,5 @@
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
+import { presetCover } from "@/lib/activity-covers";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { CONTENT_PACKS } from "../../database/preset-packs";
@@ -11,6 +12,31 @@ import { CONTENT_PACKS } from "../../database/preset-packs";
  *  - every picture referenced by a pack exists in the bundled gallery.
  */
 describe("preset content packs", () => {
+  it("fills two rows in each area with distinct covers and questions", () => {
+    const areas = new Map<string, number>();
+    const pictures = new Set<string>();
+    const questions = new Map<string, string>();
+    const sw = readFileSync("public/sw.js", "utf8");
+    for (const pack of CONTENT_PACKS) {
+      areas.set(pack.category, (areas.get(pack.category) ?? 0) + 1);
+      const cover = presetCover(pack.titleEn);
+      expect(cover, pack.titleEn).toBeTruthy();
+      expect(sw).toContain(`"${cover}"`);
+      const svg = readFileSync("public" + cover, "utf8");
+      expect(pictures.has(svg), pack.titleEn).toBe(false);
+      pictures.add(svg);
+      for (const group of pack.groups) {
+        // Changing distractors alone does not make a new question.
+        const key = JSON.stringify([group.promptEn, group.imageUrl, group.count,
+          group.options.find(option => option.isCorrect)]);
+        expect(questions.get(key), pack.titleEn + " / " + group.promptEn).toBeUndefined();
+        questions.set(key, pack.titleEn);
+      }
+    }
+    expect([...areas.values()]).toEqual([16, 16, 16, 16, 16]);
+    expect(questions.size).toBe(484);
+  });
+
   it("has unique titles and at least one question per pack", () => {
     const titles = CONTENT_PACKS.map((pack) => pack.titleEn);
     expect(new Set(titles).size).toBe(titles.length);
