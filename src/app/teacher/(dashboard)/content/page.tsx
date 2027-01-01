@@ -1,8 +1,8 @@
 "use client";
-
+ 
 import type { ContentLibraryItem as LibraryItem } from "@/lib/services/assignments";
 import { useLibraryFilter } from "@/app/components/library-filter";
-
+ 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import {
@@ -19,7 +19,7 @@ import { Icon } from "@/app/components/icons";
 import Swatch from "@/app/components/swatch";
 import PicturePicker from "./picture-picker";
 import StaffLoading from "@/app/components/staff-loading";
-
+ 
 /**
  * Teacher content CRUD (T8.4, PRD F10 P0).
  *
@@ -28,7 +28,7 @@ import StaffLoading from "@/app/components/staff-loading";
  * increments the content revision; deleting is a soft delete, so children
  * lose the card while every past result keeps the revision it was answered at.
  */
-
+ 
 interface EditorOption {
   textEn: string;
   textMs: string;
@@ -36,7 +36,7 @@ interface EditorOption {
   value: string;
   correct: boolean;
 }
-
+ 
 interface EditorGroup {
   promptEn: string;
   promptMs: string;
@@ -44,7 +44,7 @@ interface EditorGroup {
   count: number;
   options: EditorOption[];
 }
-
+ 
 const ENGINE_CHOICES: Record<EngineType, string> = {
   PAIRING: "Picture and word: read the word under a picture",
   LISTEN_PICK: "Listen and pick: hear a word, pick a picture",
@@ -52,11 +52,11 @@ const ENGINE_CHOICES: Record<EngineType, string> = {
   PUZZLE: "Puzzle: drag the pieces back together",
   COLOR_MATCH: "Color Match: find the same colour",
 };
-
+ 
 const NUMBER_CHOICES = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10"];
 const COLOR_NAMES = Object.keys(COLORS);
 const DEFAULT_IMAGES = ["/gallery/cat.jpg", "/gallery/dog.jpg", "/gallery/fish.jpg"];
-
+ 
 function defaultOption(index: number, engineType: EngineType): EditorOption {
   return {
     textEn: "",
@@ -69,7 +69,7 @@ function defaultOption(index: number, engineType: EngineType): EditorOption {
     correct: index === 0,
   };
 }
-
+ 
 function defaultGroup(engineType: EngineType): EditorGroup {
   return {
     promptEn:
@@ -86,7 +86,7 @@ function defaultGroup(engineType: EngineType): EditorGroup {
     options: engineType === "PUZZLE" ? [] : [0, 1, 2].map((index) => defaultOption(index, engineType)),
   };
 }
-
+ 
 export default function ContentPage() {
   const [staff, setStaff] = useState<StaffSession | null>(null);
   const [library, setLibrary] = useState<LibraryItem[]>([]);
@@ -95,7 +95,7 @@ export default function ContentPage() {
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [uploading, setUploading] = useState(false);
-
+ 
   const [editingId, setEditingId] = useState<string | null>(null); // null = closed
   const [isNew, setIsNew] = useState(false);
   const [titleEn, setTitleEn] = useState("");
@@ -104,7 +104,7 @@ export default function ContentPage() {
   const [category, setCategory] = useState<LearningCategory>("LITERACY");
   const [groups, setGroups] = useState<EditorGroup[]>([defaultGroup("PAIRING")]);
   const [editingRevision, setEditingRevision] = useState<number | null>(null);
-
+ 
   useEffect(() => {
     const session = getStaffSession();
     if (!session) {
@@ -113,7 +113,7 @@ export default function ContentPage() {
     }
     setStaff(session);
   }, []);
-
+ 
   const load = useCallback(async (token: string) => {
     const res = await fetch("/api/teacher/activities", {
       headers: { authorization: `Bearer ${token}` },
@@ -129,11 +129,11 @@ export default function ContentPage() {
     }
     setLibrary((await res.json()) as LibraryItem[]);
   }, []);
-
+ 
   useEffect(() => {
     if (staff) void load(staff.token);
   }, [staff, load]);
-
+ 
   function startNew() {
     setEditingId("new");
     setIsNew(true);
@@ -146,7 +146,7 @@ export default function ContentPage() {
     setError(null);
     setNotice(null);
   }
-
+ 
   async function startEdit(id: string) {
     if (!staff) return;
     setError(null);
@@ -202,13 +202,13 @@ export default function ContentPage() {
       })),
     );
   }
-
+ 
   function changeEngine(next: EngineType) {
     setEngineType(next);
     setCategory(categoryFor(next));
     setGroups([defaultGroup(next)]);
   }
-
+ 
   function updateGroup(index: number, patch: Partial<EditorGroup>) {
     setGroups((current) =>
       current.map((group, position) =>
@@ -216,7 +216,7 @@ export default function ContentPage() {
       ),
     );
   }
-
+ 
   function updateOption(groupIndex: number, optionIndex: number, patch: Partial<EditorOption>) {
     setGroups((current) =>
       current.map((group, position) =>
@@ -231,7 +231,7 @@ export default function ContentPage() {
       ),
     );
   }
-
+ 
   function markCorrect(groupIndex: number, optionIndex: number) {
     setGroups((current) =>
       current.map((group, position) =>
@@ -247,7 +247,7 @@ export default function ContentPage() {
       ),
     );
   }
-
+ 
   function addOption(groupIndex: number) {
     setGroups((current) =>
       current.map((group, position) =>
@@ -266,7 +266,7 @@ export default function ContentPage() {
       ),
     );
   }
-
+ 
   function removeOption(groupIndex: number, optionIndex: number) {
     setGroups((current) =>
       current.map((group, position) => {
@@ -277,7 +277,7 @@ export default function ContentPage() {
       }),
     );
   }
-
+ 
   async function save() {
     if (!staff || !editingId) return;
     setError(null);
@@ -337,7 +337,7 @@ export default function ContentPage() {
       setBusy(false);
     }
   }
-
+ 
   async function remove(item: LibraryItem) {
     if (!staff) return;
     const confirmed = window.confirm(
@@ -363,11 +363,11 @@ export default function ContentPage() {
       setError("Cannot reach the server. Check the internet connection.");
     }
   }
-
+ 
   if (!staff) {
     return <StaffLoading />;
   }
-
+ 
   return (
     <section className="flex flex-col gap-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -389,7 +389,7 @@ export default function ContentPage() {
           <Icon name="plus" className="h-5 w-5" /> New activity
         </button>
       </div>
-
+ 
       {error && (
         <p role="alert" className="bp-note bp-note-error">
           {error}
@@ -400,7 +400,7 @@ export default function ContentPage() {
           {notice}
         </p>
       )}
-
+ 
       {editingId && (
         <fieldset disabled={busy || uploading} className="flex min-w-0 flex-col gap-5 bp-panel p-6">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -415,13 +415,22 @@ export default function ContentPage() {
               Close
             </button>
           </div>
-
+ 
           <div className="grid gap-4 sm:grid-cols-2">
             <label className="flex flex-col gap-1 text-[0.9375rem] font-semibold">
               Title (English)
               <input
                 value={titleEn}
                 onChange={(event) => setTitleEn(event.target.value)}
+                maxLength={60}
+                className="bp-field"
+              />
+            </label>
+            <label className="flex flex-col gap-1 text-[0.9375rem] font-semibold">
+              Title (Bahasa Melayu, optional)
+              <input
+                value={titleMs}
+                onChange={(event) => setTitleMs(event.target.value)}
                 maxLength={60}
                 className="bp-field"
               />
@@ -455,7 +464,7 @@ export default function ContentPage() {
               </select>
             </label>
           </div>
-
+ 
           {groups.map((group, groupIndex) => (
             <div key={groupIndex} className="rounded-2xl bg-mist p-5">
               <div className="mb-3 flex items-center justify-between">
@@ -476,7 +485,7 @@ export default function ContentPage() {
                   </button>
                 )}
               </div>
-
+ 
               <div className="grid gap-3 sm:grid-cols-2">
                 <label className="flex flex-col gap-1 text-[0.9375rem] font-semibold">
                   {engineType === "COUNTING" || engineType === "COLOR_MATCH"
@@ -495,7 +504,18 @@ export default function ContentPage() {
                     className="bp-field"
                   />
                 </label>
-
+                <label className="flex flex-col gap-1 text-[0.9375rem] font-semibold">
+                  Same text (Bahasa Melayu, optional)
+                  <input
+                    value={group.promptMs}
+                    onChange={(event) =>
+                      updateGroup(groupIndex, { promptMs: event.target.value })
+                    }
+                    maxLength={120}
+                    className="bp-field"
+                  />
+                </label>
+ 
                 {engineType !== "LISTEN_PICK" && engineType !== "COLOR_MATCH" && (
                   <PicturePicker
                     label={engineType === "COUNTING" ? "Picture to count" : engineType === "PUZZLE" ? "Picture to assemble" : "Target picture"}
@@ -505,7 +525,7 @@ export default function ContentPage() {
                     onBusyChange={setUploading}
                   />
                 )}
-
+ 
                 {engineType === "COUNTING" && (
                   <label className="flex flex-col gap-1 text-[0.9375rem] font-semibold">
                     How many to show
@@ -525,7 +545,7 @@ export default function ContentPage() {
                   </label>
                 )}
               </div>
-
+ 
               {(engineType === "PAIRING" || engineType === "PUZZLE") && group.imageUrl && (
                 <div className="mt-3 flex items-center gap-2 text-sm text-soft">
                   Target:
@@ -537,7 +557,7 @@ export default function ContentPage() {
                   />
                 </div>
               )}
-
+ 
               {engineType === "PUZZLE" ? (
                 <p className="mt-3 rounded-xl bg-lake-wash p-3 text-sm text-soft">
                   Children rebuild this picture from its pieces, so no answers are needed.
@@ -664,7 +684,7 @@ export default function ContentPage() {
               )}
             </div>
           ))}
-
+ 
           <div className="flex flex-wrap gap-3">
             {groups.length < 8 && (
               <button
@@ -688,7 +708,7 @@ export default function ContentPage() {
           </div>
         </fieldset>
       )}
-
+ 
       {controls}
       <div className="bp-packs grid gap-4 md:grid-cols-2">
         {matches.map((item) => (
