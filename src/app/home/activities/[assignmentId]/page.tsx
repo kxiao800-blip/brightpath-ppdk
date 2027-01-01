@@ -1,5 +1,5 @@
 "use client";
-
+ 
 import NextImage from "next/image";
 import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
@@ -20,11 +20,13 @@ import { queueResult, raiseLocalBest, syncStateOf, type SyncState } from "@/lib/
 import { loadListedActivity, syncNow, syncPendingResults, uploadResult } from "@/lib/offline/sync";
 import {
   buildSpeechPlan,
+  missingMalayVoiceMessage,
   playPrerecorded,
   prepareSpeech,
   speakPlan,
   speechUnavailableMessage,
   stopSpeech,
+  voiceAvailability,
   waitForVoices,
 } from "@/lib/tts";
 import {
@@ -41,9 +43,9 @@ import Scenery from "../../../components/scenery";
 import { BackButton, PageLoading } from "../../../components/student-header";
 import Swatch from "../../../components/swatch";
 import { useLive } from "../../../components/sync-status";
-
+ 
 registerBuiltInEngines();
-
+ 
 /** How long a right answer stays on screen before the next question. */
 const CELEBRATE_MS = 1300;
 const SPARKS = Array.from({ length: 5 }, (_, index) => {
@@ -51,7 +53,7 @@ const SPARKS = Array.from({ length: 5 }, (_, index) => {
   return { "--dx": `${Math.round(Math.cos(angle) * 120)}px`, "--dy": `${Math.round(Math.sin(angle) * 100)}px` };
 });
 const PETALS = ["#f3c766", "#8fb9a0", "#93b7c4"];
-
+ 
 /** The first line of help, in words an adult can read out loud. */
 const TASK: Record<string, { icon: IconName; text: string; hint: string }> = {
   image: { icon: "COGNITIVE", text: "Look, then tap the match", hint: "Look at the big picture" },
@@ -60,7 +62,7 @@ const TASK: Record<string, { icon: IconName; text: string; hint: string }> = {
   swatch: { icon: "COGNITIVE", text: "Find the same colour", hint: "Look at the big colour" },
   puzzle: { icon: "COGNITIVE", text: "Put the picture together", hint: "Look where this piece fits" },
 };
-
+ 
 const SAVE_LOOK: Record<SyncState, { icon: IconName; text: string; className: string }> = {
   Synced: { icon: "cloudCheck", text: "Synced. Your stars are saved.", className: "text-leaf-deep" },
   "Pending Sync": {
@@ -74,7 +76,7 @@ const SAVE_LOOK: Record<SyncState, { icon: IconName; text: string; className: st
     className: "text-clay",
   },
 };
-
+ 
 /**
  * Activity player (T4.3): a generic shell driven entirely by the engine
  * contract. It never names an engine — the engine supplies the view model,
@@ -84,7 +86,7 @@ export default function ActivityPlayerPage() {
   const router = useRouter();
   const params = useParams<{ assignmentId: string }>();
   const assignmentId = params.assignmentId;
-
+ 
   const [student, setStudent] = useState<StudentSession["student"] | null>(null);
   const [content, setContent] = useState<EngineContent | null>(null);
   const [runner, setRunner] = useState<EngineRunner | null>(null);
@@ -99,7 +101,7 @@ export default function ActivityPlayerPage() {
   const [speechNotice, setSpeechNotice] = useState<string | null>(null);
   /** The answered question, kept on screen while its right answer is praised. */
   const [held, setHeld] = useState<EngineView | null>(null);
-
+ 
   const timer = useRef<number | null>(null);
   const startedAt = useRef<number>(Date.now());
   const resultId = useRef<string | null>(null);
@@ -107,7 +109,7 @@ export default function ActivityPlayerPage() {
   const replayRef = useRef<HTMLButtonElement | null>(null);
   const hasInteracted = useRef(false);
   const spokenQuestion = useRef<string>("");
-
+ 
   useEffect(() => {
     const session = getStoredSession();
     if (!session) {
@@ -115,12 +117,12 @@ export default function ActivityPlayerPage() {
       return;
     }
     setStudent(session.student);
-
+ 
     let cancelled = false;
     void (async () => {
       let payload = session.token ? await loadListedActivity(assignmentId, session.token) : null;
       if (cancelled) return;
-
+ 
       if (session.token && !payload) {
         try {
           const res = await studentFetch(`/api/student/activities/${assignmentId}`);
@@ -142,10 +144,10 @@ export default function ActivityPlayerPage() {
           // Offline: play the downloaded copy below (T7.1/T7.5).
         }
       }
-
+ 
       if (!payload) payload = await getCachedActivityContent(assignmentId);
       if (cancelled) return;
-
+ 
       if (!payload) {
         setStatus("error");
         setMessage(
@@ -155,7 +157,7 @@ export default function ActivityPlayerPage() {
         );
         return;
       }
-
+ 
       const engineContent = toEngineContent(payload);
       if (engineContent.questions.length === 0) {
         setStatus("error");
@@ -173,13 +175,13 @@ export default function ActivityPlayerPage() {
       setRunner(startEngine(engineContent));
       setStatus("ready");
     })();
-
+ 
     return () => {
       cancelled = true;
       if (timer.current !== null) window.clearTimeout(timer.current);
     };
   }, [assignmentId, router]);
-
+ 
   const submitResult = useCallback(
     async (summary: EngineResult) => {
       if (!content) return;
@@ -200,7 +202,7 @@ export default function ActivityPlayerPage() {
         durationMs: Math.max(0, Date.now() - startedAt.current),
         completedAt: new Date().toISOString(),
       };
-
+ 
       // Durable first: the run is stored on the tablet even if the network
       // dies mid-upload, and a closed app keeps it for later (T7.2/T7.3).
       let stored = false;
@@ -210,7 +212,7 @@ export default function ActivityPlayerPage() {
       } catch {
         // Storage blocked: fall back to one direct upload below.
       }
-
+ 
       if (stored) {
         setSavedId(run.id);
         const immediate = session.token && navigator.onLine ? run.id : undefined;
@@ -221,7 +223,7 @@ export default function ActivityPlayerPage() {
         }
         return;
       }
-
+ 
       const response = session.token
         ? await uploadResult(session.token, run, "ONLINE").catch(() => null)
         : null;
@@ -230,11 +232,11 @@ export default function ActivityPlayerPage() {
     },
     [assignmentId, content, router],
   );
-
+ 
   /**
    * Read the current prompt aloud (PRD F4 engine ②). Uses a prerecorded clip
-   * when the pack ships one, otherwise system TTS. English only for now:
-   * Malay prompts are stored in content but are not spoken or announced.
+   * when the pack ships one, otherwise system TTS. Malay is never read with an
+   * English voice: without the Malay pack we show install guidance instead.
    */
   const speakPrompt = useCallback(async (current: EngineView) => {
     if (current.promptMode !== "listen") return;
@@ -250,22 +252,26 @@ export default function ActivityPlayerPage() {
     }
     // iPadOS exposes no voices until they finish loading; wait for the list
     // so the very first tap is not silent.
-    await waitForVoices();
+    const voices = await waitForVoices();
+    const availability = voiceAvailability(voices);
     const plan = buildSpeechPlan(
-      { textEn: current.promptEn, textMs: null },
-      // English is always attempted: the browser can read it with its default
-      // voice even when the voice list is still empty.
-      { english: Boolean(current.promptEn?.trim()), malay: false },
+      { textEn: current.promptEn, textMs: current.promptMs },
+      {
+        // English is always attempted: the browser can read it with its default
+        // voice even when the voice list is still empty.
+        english: availability.english || Boolean(current.promptEn?.trim()),
+        malay: availability.malay,
+      },
       { slow: true },
     );
-    setSpeechNotice(null);
+    setSpeechNotice(plan.needsMalayInstall ? missingMalayVoiceMessage() : null);
     if (plan.steps.length === 0) {
       setSpeechNotice(speechUnavailableMessage());
       return;
     }
     speakPlan(plan.steps);
   }, []);
-
+ 
   /**
    * Speak one picture option's name without selecting it (the speaker badge
    * on every card). Uses the same voice pipeline as the prompt.
@@ -282,7 +288,7 @@ export default function ActivityPlayerPage() {
     );
     if (plan.steps.length > 0) speakPlan(plan.steps);
   }, []);
-
+ 
   const takeTurn = useCallback(
     (answer: EngineAnswer, chosen: string) => {
       if (!runner || result || held) return;
@@ -293,10 +299,10 @@ export default function ActivityPlayerPage() {
       const turn = runner.answer(answer);
       setRunner(turn.runner);
       setChosenId(chosen);
-
+ 
       setFeedback(turn.feedback);
       if (timer.current !== null) window.clearTimeout(timer.current);
-
+ 
       if (turn.feedback.outcome !== "correct") {
         playWrong();
         timer.current = window.setTimeout(() => {
@@ -305,7 +311,7 @@ export default function ActivityPlayerPage() {
         }, 900);
         return;
       }
-
+ 
       playCorrect();
       const summary = turn.finished ? turn.runner.summarize() : null;
       if (summary) {
@@ -330,18 +336,18 @@ export default function ActivityPlayerPage() {
     },
     [held, result, runner, submitResult],
   );
-
+ 
   const choose = useCallback(
     (optionId: string) => takeTurn({ optionId }, optionId),
     [takeTurn],
   );
-
+ 
   const placePiece = useCallback(
     (pieceId: string, slotIndex: number) =>
       takeTurn({ optionId: pieceId, slotIndex }, pieceId),
     [takeTurn],
   );
-
+ 
   const replay = useCallback(() => {
     if (!content) return;
     stopSpeech();
@@ -357,10 +363,10 @@ export default function ActivityPlayerPage() {
     startedAt.current = Date.now();
     setRunner(startEngine(content));
   }, [content]);
-
+ 
   // Keep the session opaque, but expose the current question for a11y effects.
   const viewModel = runner ? runner.view() : null;
-
+ 
   // Read each new listening prompt aloud once the child has tapped anything
   // (the first tap unlocks audio in every browser we support).
   useEffect(() => {
@@ -374,34 +380,34 @@ export default function ActivityPlayerPage() {
     }, 420);
     return () => window.clearTimeout(handle);
   }, [status, held, result, viewModel, speakPrompt]);
-
+ 
   useEffect(() => {
     // Create the audio graph while the questions load. On gesture-gated
     // tablets the answer handler also resumes a suspended context.
     unlockAudio();
     prepareSpeech();
   }, []);
-
+ 
   useEffect(() => () => stopSpeech(), []);
-
+ 
   // Switch-access / keyboard users: land on the first option of each question.
   const questionKey = held ? null : viewModel?.progress.index;
   useEffect(() => {
     if (status !== "ready" || result || questionKey == null) return;
     firstOptionRef.current?.focus({ preventScroll: true });
   }, [status, result, questionKey]);
-
+ 
   const saveState = useLive(
     async () => (savedId ? await syncStateOf(savedId) : null),
     savedId ?? "",
   );
-
+ 
   useEffect(() => {
     if (result) replayRef.current?.focus();
   }, [result]);
-
+ 
   if (status === "loading") return <PageLoading />;
-
+ 
   if (status === "error" || !runner || !student) {
     return (
       <main className="bp-page flex items-center justify-center p-6">
@@ -415,13 +421,13 @@ export default function ActivityPlayerPage() {
       </main>
     );
   }
-
+ 
   const view = held ?? viewModel ?? runner.view();
   const { index, total } = view.progress;
   const praised = feedback?.outcome === "correct";
   const hintLevel = held ? 0 : view.hintLevel;
   const task = TASK[view.kind === "puzzle-board" ? "puzzle" : (view.promptMode ?? "image")];
-
+ 
   return (
     <main className="bp-page bp-player flex flex-col gap-4 px-4 py-4 sm:px-8 sm:py-6">
       <LibraryBackdrop quiet />
@@ -434,7 +440,7 @@ export default function ActivityPlayerPage() {
               : "Not quite. Try again."
             : `Question ${index} of ${total}`}
       </p>
-
+ 
       {!result && (
         <>
           <header className="mx-auto flex w-full max-w-5xl items-center gap-5">
@@ -446,7 +452,7 @@ export default function ActivityPlayerPage() {
               photoUrl={student.photoUrl}
             />
           </header>
-
+ 
           {/* One line says what to do. It turns into help or praise in place, so
               the eye always knows where to look and nothing on the page jumps. */}
           <p
@@ -464,7 +470,7 @@ export default function ActivityPlayerPage() {
                   ? task.hint
                   : "Let’s do this one together"}
           </p>
-
+ 
           {view.kind === "puzzle-board" && view.puzzle ? (
             <PuzzleBoard
               view={view.puzzle}
@@ -550,12 +556,12 @@ export default function ActivityPlayerPage() {
                 ) : (
                   <span className="text-5xl font-bold sm:text-6xl">{view.promptEn}</span>
                 )}
-
+ 
                 {view.promptMode !== "listen" && view.promptEn && (
                   <SpeakButton label="Hear the word" onClick={() => void speakOption(view.promptEn)} />
                 )}
               </section>
-
+ 
               {/* The answers. */}
               <section
                 aria-label="Answers"
@@ -570,7 +576,7 @@ export default function ActivityPlayerPage() {
                   const hinted = hintLevel >= 2 && view.hintedOptionId === option.id;
                   // Help by making the other answers quieter, never by adding noise.
                   const faded = (praised && !isChosen) || (hintLevel >= 2 && !hinted);
-
+ 
                   return (
                     <div
                       key={option.id}
@@ -623,14 +629,14 @@ export default function ActivityPlayerPage() {
                           </span>
                         )}
                       </button>
-
+ 
                       {option.speechText && !right && (
                         <SpeakButton
                           label={`Hear ${option.speechText}`}
                           onClick={() => void speakOption(option.speechText)}
                         />
                       )}
-
+ 
                       {right && (
                         <span className="pointer-events-none absolute inset-0" aria-hidden>
                           <span className="bp-pop absolute -right-3 -top-3 flex h-16 w-16 items-center justify-center rounded-full bg-leaf text-white">
@@ -647,7 +653,7 @@ export default function ActivityPlayerPage() {
                           ))}
                         </span>
                       )}
-
+ 
                       {hinted && (
                         <Hand className="bp-hand pointer-events-none absolute -bottom-6 right-2 h-20 w-20" />
                       )}
@@ -659,7 +665,7 @@ export default function ActivityPlayerPage() {
           )}
         </>
       )}
-
+ 
       {result && (
         <div className="bp-overlay bp-completion fixed inset-0 z-20 flex items-center justify-center overflow-y-auto p-4">
           <Scenery />
@@ -678,7 +684,7 @@ export default function ActivityPlayerPage() {
               />
             ))}
           </div>
-
+ 
           <div
             role="dialog"
             aria-modal="true"
@@ -703,7 +709,7 @@ export default function ActivityPlayerPage() {
                 </span>
               ))}
             </div>
-
+ 
             <div className="min-h-12" aria-live="polite">
               {lost ? (
                 <button
@@ -736,7 +742,7 @@ export default function ActivityPlayerPage() {
                 <p className="text-base text-soft">Saving your stars…</p>
               )}
             </div>
-
+ 
             <div className="flex w-full flex-col gap-4 sm:flex-row-reverse">
               <button
                 ref={replayRef}
@@ -760,7 +766,7 @@ export default function ActivityPlayerPage() {
     </main>
   );
 }
-
+ 
 function SpeakButton({ label, onClick }: { label: string; onClick: () => void }) {
   return (
     <button
@@ -773,7 +779,7 @@ function SpeakButton({ label, onClick }: { label: string; onClick: () => void })
     </button>
   );
 }
-
+ 
 /**
  * The question exactly as it was answered: a choice stays as it is, a puzzle
  * shows its last piece in place. Null while a puzzle still has pieces left.
