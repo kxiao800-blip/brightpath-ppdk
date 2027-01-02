@@ -1,5 +1,7 @@
 # Group 6 submission checklist
 
+[Section 3 — Quality Attributes & Verification Evidence Index](quality-evidence.md)
+
 Use the [online demo](https://brightpath-ppdk.vercel.app/) with Oracle FreeSQL or the [local setup](DEPLOYMENT.md) with Oracle Database Free. State which environment you used for each test. Earlier hosted evidence describes the previous database.
 
 | What to demonstrate | Supporting material |
